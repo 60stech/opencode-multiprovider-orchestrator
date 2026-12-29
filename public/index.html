@@ -1,0 +1,137 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MultiProvider Orchestrator by 60s Tech — configurazione</title>
+<style>
+:root{color-scheme:light dark;--b:#8884;--acc:#7c3aed}*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;padding:16px;max-width:980px;margin-inline:auto;line-height:1.45}
+h1{font-size:1.4rem}section{border:1px solid var(--b);border-radius:14px;padding:14px;margin:14px 0}label{display:block;font-size:.85rem;opacity:.85;margin-top:8px}
+select,input,textarea,button{font:inherit;padding:9px;border-radius:9px;border:1px solid var(--b);width:100%}button{cursor:pointer;background:var(--acc);color:#fff;border:0;width:auto;padding:9px 14px}
+button.sec{background:transparent;color:inherit;border:1px solid var(--b)}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:640px){.row{grid-template-columns:1fr}}
+.card{border:1px solid var(--b);border-radius:10px;padding:10px;margin:8px 0}.small{font-size:.82rem;opacity:.8}.cascade{display:grid;grid-template-columns:34px 1fr 1fr auto;gap:8px;align-items:end;margin:8px 0}
+@media(max-width:640px){.cascade{grid-template-columns:28px 1fr}.cascade .wide{grid-column:2}}pre{white-space:pre-wrap;word-break:break-word;background:#8882;padding:10px;border-radius:10px;max-height:380px;overflow:auto}
+.badge{display:inline-block;border:1px solid var(--b);border-radius:999px;padding:1px 8px;font-size:.75rem}
+</style></head><body>
+<h1>MultiProvider Orchestrator by 60s Tech</h1>
+<p>Configura <b>uno o più provider</b>, scopri i modelli <b>dinamicamente</b> dal provider/account, poi definisci per ogni task la <b>cascata provider/modello</b> con fallback su limiti. Nessuna credenziale viene salvata qui: solo riferimenti ad auth OpenCode o nome variabile ambiente.</p>
+<label><input type="checkbox" id="mock" checked style="width:auto"> Modalità demo Mock (modelli finti dichiarati; disattiva per discovery reale)</label>
+
+<section><h2>1. Provider</h2>
+<div class="row"><div><label>Tipo provider</label><select id="defSelect"></select></div>
+<div><label>&nbsp;</label><button id="addProvider">+ Aggiungi provider</button></div></div>
+<div id="providers"></div></section>
+
+<section><h2>2. Cascata per task</h2>
+<label>Task</label><select id="taskSelect"></select>
+<div id="cascade"></div>
+<button id="addEntry">+ Aggiungi fallback</button>
+<label><input type="checkbox" id="reviewerDiff" checked style="width:auto"> Reviewer diverso dal coder</label>
+<div class="row"><div><label>Budget totale USD</label><input id="budget" type="number" step="0.1" value="2"></div>
+<div><label>Max fallback</label><input id="maxFb" type="number" min="0" max="5" value="2"></div></div>
+</section>
+
+<section><h2>3. Verifica, simulazione, export</h2>
+<button id="validate">Valida config</button> <button id="simulate" class="sec">Simula orchestrazione (mock, 429 sul coder)</button>
+<button id="exportBtn" class="sec">Export JSON</button> <button id="importBtn" class="sec">Import JSON</button>
+<label>Config JSON (senza credenziali)</label><textarea id="io" rows="10"></textarea>
+<pre id="out">Pronto.</pre></section>
+
+<script type="module">
+import { addProvider, addCascadeEntry, moveEntry, removeEntry, updateEntry, updateProvider, modelsForProvider, exportConfig } from "./ui-logic.mjs";
+const $ = id => document.getElementById(id);
+let definitions = [], claudeStatus = null, state = { providers: [], tasks: {}, policy: { maxFallbacks: 2, budgetUsd: 2, reviewerDifferentFromCoder: true }, discovered: {} };
+const TASKS = ["orchestration","planning","implementation","debugging","review","research","testing","documentation","gis"];
+const MOCK = {"github-copilot":["mock-sonnet","mock-versatile","mock-light"],"chatgpt":["mock-gpt-strong","mock-gpt-fast"],"claude-agent":["opus","sonnet","haiku"],"ollama-cloud":["mock-glm:cloud","mock-deepseek:cloud","mock-kimi:cloud"],"opencode-go":["mock-go-coder","mock-go-fast"],"openrouter":["mock/or-model-a","mock/or-model-b"],"ollama":["mock-local-8b","mock-local-32b"],"lmstudio":["mock-lmstudio"],"vllm":["mock-vllm"],"mock":["mock-a","mock-b"]};
+async function loadDefs(){
+  try{ const r = await fetch("/api/providers"); definitions = (await r.json()).definitions; }
+  catch{ definitions = Object.keys(MOCK).map(id=>({id,label:id,authType:"mock"})); }
+  $("defSelect").innerHTML = definitions.map(d=>`<option value="${d.id}">${d.label} — ${d.authType}</option>`).join("");
+  $("taskSelect").innerHTML = TASKS.map(t=>`<option>${t}</option>`).join("");
+  // demo seed
+  for (const id of ["github-copilot","ollama-cloud","ollama","claude-agent"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
+  for (const p of state.providers) await discover(p);
+  state.tasks = { implementation:[{providerInstanceId:state.providers[0].instanceId,modelId:"mock-versatile",maxAttempts:1,estimatedCostUsd:.04},{providerInstanceId:state.providers[1].instanceId,modelId:"mock-glm:cloud",maxAttempts:1,estimatedCostUsd:.02},{providerInstanceId:state.providers[2].instanceId,modelId:"mock-local-32b",maxAttempts:1,estimatedCostUsd:0}],
+    review:[{providerInstanceId:state.providers[1].instanceId,modelId:"mock-kimi:cloud",maxAttempts:1,estimatedCostUsd:.03}] };
+  $("taskSelect").value="implementation"; await refreshClaudeStatus(); render();
+}
+async function discover(p){
+  const mock = $("mock").checked;
+  try{ const r=await fetch("/api/discover",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({instance:p,mock,force:true})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error); state.discovered[p.instanceId]=j; return j;
+  }catch(e){ if(mock){ const j={ok:true,source:"mock (file locale)",models:(MOCK[p.definitionId]||["mock-model"]).map(id=>({id,name:id}))}; state.discovered[p.instanceId]=j; return j; }
+    state.discovered[p.instanceId]={ok:false,error:e.message,models:[]}; return state.discovered[p.instanceId]; }
+}
+async function refreshClaudeStatus(){
+  try{ const r=await fetch(`/api/claude-code/status?mock=${$("mock").checked?1:0}`); claudeStatus=await r.json(); }
+  catch(e){ claudeStatus={installed:false,error:e.message,installPlan:{displayCommand:"irm https://claude.ai/install.ps1 | iex",shell:"Windows PowerShell"}}; }
+  return claudeStatus;
+}
+async function upgradeOpenCodeFromWeb(){
+  const st=claudeStatus || await refreshClaudeStatus();
+  const plan=st.provider?.upgradePlan || {};
+  if(!confirm(`Claude Agent è un provider integrato OpenCode, non un plugin separato.\n\nProvider claude-agent assente in OpenCode ${st.provider?.opencodeVersion||""}.\nAggiornare OpenCode ora?\n\nComando ufficiale:\n${plan.displayCommand||"opencode upgrade"}`)) return;
+  $("out").textContent="Aggiornamento OpenCode in corso tramite processo locale...";
+  const r=await fetch("/api/opencode/upgrade",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({consent:true,mock:$("mock").checked,opencodeVersion:st.provider?.opencodeVersion||""})});
+  const j=await r.json(); $("out").textContent=JSON.stringify(j,null,2);
+  await refreshClaudeStatus(); render();
+}
+async function installClaudeFromWeb(){
+  const st=claudeStatus || await refreshClaudeStatus();
+  const cmd=st.installPlan?.displayCommand || "";
+  if(!confirm(`Installare il prerequisito Claude Code ora?\n\nClaude Agent resta il provider integrato OpenCode.\nComando ufficiale prerequisito (${st.installPlan?.shell||"OS"}):\n${cmd}\n\nNessuna password/token verrà chiesta o salvata. Dopo: claude auth login, poi opencode auth login claude-agent.`)) return;
+  $("out").textContent="Installazione Claude Code in corso tramite processo locale...";
+  const r=await fetch("/api/claude-code/install",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({consent:true,mock:$("mock").checked})});
+  const j=await r.json(); $("out").textContent=JSON.stringify(j,null,2);
+  await refreshClaudeStatus(); render();
+}
+function claudeCard(p){
+  if(p.definitionId!=="claude-agent") return "";
+  const st=claudeStatus;
+  if(!st) return `<div class="small">Claude Agent: provider integrato OpenCode, stato non ancora verificato.</div><button class="sec" data-claude-status>Verifica provider OpenCode</button>`;
+  const prov=st.provider || {};
+  if(!prov.providerPresent) return `<div class="small">Claude Agent è un <b>provider integrato OpenCode</b>, non un plugin Anthropic separato.<br>✗ Provider <code>claude-agent</code> assente in OpenCode ${prov.opencodeVersion||""} (versione vecchia/assente).<br>Aggiornamento ufficiale: <code>${prov.upgradePlan?.displayCommand||"opencode upgrade"}</code></div>
+  <button data-opencode-upgrade>Aggiorna OpenCode (con conferma)</button>
+  <button class="sec" data-opencode-manual>Mostra comando manuale</button>
+  <button class="sec" data-claude-skip>Salta Claude Agent</button>`;
+  if(st.installed) return `<div class="small">✓ Provider integrato <code>claude-agent</code> presente in OpenCode ${prov.opencodeVersion||""}.<br>✓ Prerequisito Claude Code: ${st.version||""}<br>Login utente: <code>claude auth login</code> · Collega: <code>opencode auth login claude-agent</code> oppure /connect → Claude Agent. Nessuna password/token qui.</div>`;
+  return `<div class="small">✓ Provider integrato <code>claude-agent</code> presente in OpenCode ${prov.opencodeVersion||""}.<br>✗ Prerequisito Claude Code non trovato.<br>Comando ufficiale prerequisito (${st.installPlan?.shell||"OS"}): <code>${st.installPlan?.displayCommand||""}</code></div>
+  <button data-claude-install>Installa prerequisito (con conferma)</button>
+  <button class="sec" data-claude-manual>Mostra comando manuale</button>
+  <button class="sec" data-claude-skip>Salta Claude Agent</button>`;
+}
+function render(){
+  $("providers").innerHTML = state.providers.map((p,i)=>{const d=state.discovered[p.instanceId];
+    return `<div class="card"><b>${p.label}</b> <span class="badge">${p.instanceId}</span> <span class="badge">${definitions.find(x=>x.id===p.definitionId)?.authType||""}</span>
+    ${p.definitionId==="ollama-cloud" ? `<div class="row"><div><label>Piano mensile Ollama</label><select data-ollama-plan="${i}">${["pro","max","team"].map(x=>`<option value="${x}" ${p.plan===x?"selected":""}>${x[0].toUpperCase()+x.slice(1)}</option>`).join("")}</select></div>
+    <div><label>Metodo di accesso al piano</label><select data-ollama-access="${i}"><option value="local-signin" ${p.accessMethod!=="api-key"?"selected":""}>Consigliato: ollama signin locale + modelli :cloud (nessuna API key)</option><option value="api-key" ${p.accessMethod==="api-key"?"selected":""}>Diretto API key ollama.com/api (stesso piano/crediti)</option></select></div></div>
+    <div class="small">${p.accessMethod==="api-key" ? "API key solo opzione diretta: stesso account, piano mensile e crediti inclusi; non pay-as-you-go separato." : "Percorso principale piano mensile: ollama signin, server locale, modelli :cloud; nessuna API key creata/inviata."}</div>` : ""}
+    <div class="small">${p.baseURL||""} ${p.envVar?("env: "+p.envVar):""}</div>
+    <div class="small">${d? (d.ok? `${d.models.length} modelli · fonte: ${d.source} · ${d.fetchedAtIso||""}` : "Errore discovery: "+d.error) : "Modelli non ancora scoperti"}</div>
+    ${claudeCard(p)}<button class="sec" data-discover="${i}">Test / aggiorna modelli</button></div>`}).join("") || "<p>Nessun provider.</p>";
+  document.querySelectorAll("[data-discover]").forEach(b=>b.onclick=async()=>{await discover(state.providers[+b.dataset.discover]);render();});
+  document.querySelectorAll("[data-claude-status]").forEach(b=>b.onclick=async()=>{await refreshClaudeStatus();render();});
+  document.querySelectorAll("[data-opencode-upgrade]").forEach(b=>b.onclick=upgradeOpenCodeFromWeb);
+  document.querySelectorAll("[data-opencode-manual]").forEach(b=>b.onclick=()=>{const st=claudeStatus; $("out").textContent=`Claude Agent è provider integrato OpenCode.\nAggiornamento manuale ufficiale:\n${st?.provider?.upgradePlan?.displayCommand||"opencode upgrade"}\n\nPoi verifica:\nopencode --version\nopencode models claude-agent`;});
+  document.querySelectorAll("[data-claude-install]").forEach(b=>b.onclick=installClaudeFromWeb);
+  document.querySelectorAll("[data-claude-manual]").forEach(b=>b.onclick=()=>{const st=claudeStatus; $("out").textContent=`Installazione manuale ufficiale (${st?.installPlan?.shell||"OS"}):\n${st?.installPlan?.manualCommand||st?.installPlan?.displayCommand||""}\n\nPoi verifica: claude --version\nLogin utente: claude auth login\nRimozione solo istruzioni ufficiali:\n${(st?.uninstallInstructions||[]).join("\n")}`;});
+  document.querySelectorAll("[data-claude-skip]").forEach(b=>b.onclick=()=>{const removed=state.providers.filter(p=>p.definitionId==="claude-agent").map(p=>p.instanceId); state.providers=state.providers.filter(p=>p.definitionId!=="claude-agent"); for(const t of Object.keys(state.tasks)) state.tasks[t]=(state.tasks[t]||[]).filter(e=>!removed.includes(e.providerInstanceId)); render();});
+  document.querySelectorAll("[data-ollama-plan]").forEach(s=>s.onchange=()=>{state=updateProvider(state,+s.dataset.ollamaPlan,{plan:s.value});render();});
+  document.querySelectorAll("[data-ollama-access]").forEach(s=>s.onchange=async()=>{const i=+s.dataset.ollamaAccess;state=updateProvider(state,i,{accessMethod:s.value});await discover(state.providers[i]);render();});
+  const task=$("taskSelect").value, cascade=state.tasks[task]||[];
+  $("cascade").innerHTML = cascade.map((e,i)=>`<div class="cascade"><b>${i+1}.</b>
+    <div><label>Provider</label><select data-p="${i}">${state.providers.map(p=>`<option value="${p.instanceId}" ${p.instanceId===e.providerInstanceId?"selected":""}>${p.label}</option>`).join("")}</select></div>
+    <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${modelsForProvider(state,e.providerInstanceId).map(m=>`<option ${m.id===e.modelId?"selected":""}>${m.id}</option>`).join("")||'<option value="">— fai discovery —</option>'}</select></div>
+    <div><button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button></div></div>`).join("") || "<p>Cascata vuota.</p>";
+  document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.p,{providerInstanceId:s.value});render();});
+  document.querySelectorAll("[data-m]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.m,{modelId:s.value});});
+  document.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{state=moveEntry(state,task,+b.dataset.up,-1);render();});
+  document.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{state=moveEntry(state,task,+b.dataset.down,1);render();});
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{state=removeEntry(state,task,+b.dataset.del);render();});
+}
+function currentConfig(){ state.policy={maxFallbacks:+$("maxFb").value,budgetUsd:+$("budget").value,reviewerDifferentFromCoder:$("reviewerDiff").checked}; return exportConfig(state); }
+$("addProvider").onclick=async()=>{const d=definitions.find(x=>x.id===$("defSelect").value); state=addProvider(state,d); if(d.id==="claude-agent") await refreshClaudeStatus(); await discover(state.providers.at(-1)); render();};
+$("taskSelect").onchange=render;
+$("addEntry").onclick=()=>{state=addCascadeEntry(state,$("taskSelect").value);render();};
+$("exportBtn").onclick=()=>{$("io").value=JSON.stringify(currentConfig(),null,2);};
+$("importBtn").onclick=()=>{try{const c=JSON.parse($("io").value); state={...state,providers:c.providers||[],tasks:c.tasks||{},policy:c.policy||state.policy}; render(); $("out").textContent="Import ok. Rifai discovery per popolare i dropdown modelli.";}catch(e){$("out").textContent="Import errore: "+e.message;}};
+$("validate").onclick=async()=>{try{const r=await fetch("/api/validate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(currentConfig())}); $("out").textContent=JSON.stringify(await r.json(),null,2);}catch(e){$("out").textContent="Server non attivo: avvia npm start per validazione reale. Config:\n"+JSON.stringify(currentConfig(),null,2);}};
+$("simulate").onclick=async()=>{try{const r=await fetch("/api/simulate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({config:currentConfig(),request:"Implementa una feature",failFirst:{implementation:true}})}); const j=await r.json(); $("out").textContent=(j.synthesis||JSON.stringify(j,null,2))+"\n\nEventi:\n"+JSON.stringify(j.events||j,null,2);}catch(e){$("out").textContent="Simulazione richiede server locale: npm start";}};
+loadDefs();
+</script></body></html>
