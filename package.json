@@ -4,7 +4,7 @@
     "node": ">=20",
     "opencode": ">=2.0.0"
   },
-  "name": "opencode-multiprovider-orchestrator",
+  "name": "@60stech/opencode-multiprovider-orchestrator",
   "scripts": {
     "generate-agents": "node scripts/generate-agent-pack.mjs examples/demo-config.json agent-pack",
     "start": "node src/server.mjs",
@@ -58,5 +58,8 @@
   "exports": {
     ".": "./src/index.mjs",
     "./server": "./src/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

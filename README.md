@@ -11,7 +11,7 @@
 Prerequisiti: **OpenCode V2**, Node.js 20+, almeno un provider/piano/API key/modello locale.
 
 ```powershell
-opencode plugin add github:60stech/opencode-multiprovider-orchestrator
+opencode plugin add @60stech/opencode-multiprovider-orchestrator
 opencode plugin list
 opencode reload
 ```
@@ -19,18 +19,25 @@ opencode reload
 Poi configura provider e cascate. `mpo config` chiede se vuoi wizard **CLI** o interfaccia **Web** locale:
 
 ```powershell
-npx --yes github:60stech/opencode-multiprovider-orchestrator config
+npx @60stech/opencode-multiprovider-orchestrator config
 ```
 
-Se hai installato anche la CLI globale dal repository clonato (`npm install -g .`), lo stesso comando breve è:
+Se hai installato la CLI globale da npm (`npm install -g @60stech/opencode-multiprovider-orchestrator`) o dal repository clonato (`npm install -g .`), lo stesso comando breve è:
 
 ```powershell
 mpo config
 ```
 
-> Il pacchetto **non è pubblicato su npm**: il comando OpenCode e `npx` puntano direttamente a GitHub con `github:60stech/opencode-multiprovider-orchestrator`. Non usare `npx opencode-multiprovider-orchestrator` senza prefisso GitHub.
+> Pacchetto npm scoped: **`@60stech/opencode-multiprovider-orchestrator`** (organizzazione npm `60stech`). Finché la pubblicazione npm beta non è live/verificata, usa l’alternativa GitHub qui sotto; non usare il nome senza scope `@60stech/`.
 
-Alternative equivalenti:
+Alternativa GitHub (sempre disponibile dal repository):
+
+```powershell
+opencode plugin add github:60stech/opencode-multiprovider-orchestrator
+npx --yes github:60stech/opencode-multiprovider-orchestrator config
+```
+
+Oppure clone locale:
 
 ```powershell
 git clone https://github.com/60stech/opencode-multiprovider-orchestrator.git
@@ -49,14 +56,14 @@ Configurazione manuale in `opencode.jsonc` globale o di progetto:
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["github:60stech/opencode-multiprovider-orchestrator"]
+  "plugins": ["@60stech/opencode-multiprovider-orchestrator"]
 }
 ```
 
 Rimozione:
 
 ```powershell
-opencode plugin remove github:60stech/opencode-multiprovider-orchestrator
+opencode plugin remove @60stech/opencode-multiprovider-orchestrator
 opencode plugin list
 opencode reload
 ```
@@ -137,3 +144,7 @@ Nessun acquisto viene fatto dal plugin. La configurazione reale viene scritta so
 
 ## Claude Agent integrato OpenCode
 Non è un plugin Anthropic da scaricare. Se scegli Claude Agent, wizard CLI/Web verifica `opencode --version` e provider `claude-agent` (`opencode models claude-agent`). Provider assente/OpenCode vecchio → opzioni **Aggiorna OpenCode ora / Comando manuale / Salta**, comando mostrato prima (`opencode upgrade`, o `opencode upgrade --major` da 1.x), esecuzione solo con consenso esplicito. Provider presente ma Claude Code assente → opzioni **Installa prerequisito ora / Manuale / Salta**, comando ufficiale OS mostrato prima, verifica `claude --version`, poi login utente `claude auth login` nel browser e collegamento `opencode auth login claude-agent` o `/connect` → Claude Agent, quindi discovery modelli. Mai password/token chiesti o salvati; rimozione prerequisito solo istruzioni ufficiali Anthropic.
+
+## Pubblicazione npm (maintainer)
+
+Pacchetto scoped `@60stech/opencode-multiprovider-orchestrator`. La prima versione va pubblicata manualmente da Christian con 2FA; poi GitHub Actions pubblica con trusted publishing OIDC, senza `NPM_TOKEN`, tramite `.github/workflows/publish-npm.yml` su release/tag `v*` con environment `npm`. Dettagli: [docs/publishing-npm.md](docs/publishing-npm.md).
