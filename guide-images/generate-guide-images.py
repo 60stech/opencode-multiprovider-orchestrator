@@ -61,7 +61,7 @@ files=[]
 # CLI
 files.append(terminal("CLI",1,"Un solo comando di setup","Apri PowerShell nel progetto e avvia il wizard guidato.",[
 ("PS C:\\progetti\\mio-repo>",CYAN,True),
-("opencode plugin add github:60stech/opencode-multiprovider-orchestrator",TEXT,True),("",TEXT,False),
+("opencode plugin add @60stech/opencode-multiprovider-orchestrator",TEXT,True),("",TEXT,False),
 ("MultiProvider Orchestrator by 60s Tech",PINK,True),
 ("✓ OpenCode rilevato",GREEN,False),("✓ Ollama locale rilevato",GREEN,False),
 ("✓ Variabili ambiente: solo nomi, mai valori",GREEN,False),("",TEXT,False),
