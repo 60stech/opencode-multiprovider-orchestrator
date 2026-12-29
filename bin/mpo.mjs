@@ -296,8 +296,9 @@ Uso:
                  senza flag chiede: 1 CLI wizard (Invio) oppure 2 Web locale
   mpo test [--mock]  valida, discovery, simula cascata/fallback
   mpo rollback   ripristina ultimo backup config
-Installa da OpenCode:  opencode plugin add github:60stech/opencode-multiprovider-orchestrator
-Poi configura:  npx --yes github:60stech/opencode-multiprovider-orchestrator config  (oppure mpo config)`);
+Installa da OpenCode:  opencode plugin add @60stech/opencode-multiprovider-orchestrator
+Poi configura:  npx @60stech/opencode-multiprovider-orchestrator config  (oppure mpo config)
+Alternativa GitHub:  opencode plugin add github:60stech/opencode-multiprovider-orchestrator`);
 }
 try {
   if (cmd === "setup") await setup();
