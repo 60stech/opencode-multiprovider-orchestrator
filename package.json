@@ -1,0 +1,62 @@
+{
+  "description": "MultiProvider Orchestrator by 60s Tech: OpenCode plugin/runtime for multi-provider agent routing, dynamic model discovery and fallback cascades. No credentials stored.",
+  "engines": {
+    "node": ">=20",
+    "opencode": ">=2.0.0"
+  },
+  "name": "opencode-multiprovider-orchestrator",
+  "scripts": {
+    "generate-agents": "node scripts/generate-agent-pack.mjs examples/demo-config.json agent-pack",
+    "start": "node src/server.mjs",
+    "test": "node --test",
+    "setup": "node bin/mpo.mjs setup",
+    "doctor": "node bin/mpo.mjs doctor",
+    "mpo": "node bin/mpo.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "bin": {
+    "mpo": "bin/mpo.mjs",
+    "opencode-multiprovider-orchestrator": "bin/mpo.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/60stech/opencode-multiprovider-orchestrator.git"
+  },
+  "homepage": "https://github.com/60stech/opencode-multiprovider-orchestrator#readme",
+  "bugs": {
+    "url": "https://github.com/60stech/opencode-multiprovider-orchestrator/issues"
+  },
+  "keywords": [
+    "opencode",
+    "ai-agents",
+    "multi-provider",
+    "fallback",
+    "copilot",
+    "ollama",
+    "claude-agent"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "public",
+    "agent-pack",
+    "config",
+    "docs",
+    "guide-images",
+    "examples",
+    "mpo.ps1",
+    "mpo.sh",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "2.7.0"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./server": "./src/index.mjs"
+  }
+}

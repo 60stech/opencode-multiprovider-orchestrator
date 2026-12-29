@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 — 2026-12-29
+
+- Prima release pubblica beta.
+- Wizard `mpo setup` e `mpo config` con scelta CLI/Web.
+- Provider piani mensili, OAuth, API key e locali; discovery dinamica modelli.
+- Cascate per task, fallback su limiti, cooldown, budget e reviewer diverso dal coder.
+- Ollama Pro/Max/Team come piano mensile: signin locale `:cloud` consigliato, API key solo accesso diretto opzionale con stessi crediti.
+- Claude Agent come provider integrato OpenCode, con verifica/aggiornamento guidato e consenso esplicito.
+- Guida beginner PDF in italiano e immagini CLI/Web.
+- Limiti: test mock/locali; fallback in-session OpenCode e account reali da verificare sul campo.
