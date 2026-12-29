@@ -1,0 +1,309 @@
+#!/usr/bin/env node
+// mpo — MultiProvider Orchestrator easy CLI. One command: mpo setup
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { createInterface } from "node:readline/promises";
+import { stdin as input, stdout as output } from "node:process";
+import { join } from "node:path";
+import { PROVIDER_DEFINITIONS, definitionById, validateConfig, executeCascade } from "../src/core.mjs";
+import { discoverModels } from "../src/discovery.mjs";
+import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeConfigWithBackup, rollbackLatest, readConfig } from "../src/setup.mjs";
+import { startConfigServer } from "../src/server.mjs";
+import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
+const execFileP = promisify(execFile);
+const args = process.argv.slice(2);
+const cmd = args[0] || "setup";
+const flag = name => args.includes("--"+name);
+const opt = (name, dflt) => { const i = args.indexOf("--"+name); return i >= 0 ? args[i+1] : dflt; };
+const outFile = opt("out", join(process.cwd(), "multiprovider-orchestrator.json"));
+const mock = flag("mock");
+
+async function sh(file, a) { try { const { stdout } = await execFileP(file, a, { timeout: 15000 }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
+async function detect() {
+  const oc = await sh("opencode", ["--version"]);
+  const env = detectEnv();
+  let ollama = { ok: false, models: [] };
+  try { const d = await discoverModels({ instanceId: "ollama-1", definitionId: "ollama" }, { mock }); ollama = { ok: true, models: d.models, source: d.source }; } catch (e) { ollama = { ok: false, error: e.message }; }
+  return { opencode: oc, env, ollama };
+}
+function printDetect(d) {
+  console.log(d.opencode.ok ? `✓ OpenCode trovato (${d.opencode.stdout.split("\n")[0]})` : "✗ OpenCode non trovato nel PATH — installalo, poi dentro OpenCode fai /connect per i provider OAuth.");
+  console.log("Variabili ambiente presenti (solo nome, mai valore): " + (d.env.filter(e=>e.present).map(e=>e.name).join(", ") || "nessuna"));
+  console.log(d.ollama.ok ? `✓ Ollama locale: ${d.ollama.models.length} modelli (${d.ollama.models.slice(0,5).map(m=>m.id).join(", ")})` : "· Ollama locale non rilevato (ok se non lo usi).");
+}
+async function ollamaPlanOptions(rl) {
+  let plan = opt("ollama-plan", "pro").toLowerCase();
+  let accessMethod = opt("ollama-access", "local-signin").toLowerCase();
+  if (rl && !opt("ollama-plan")) {
+    console.log("\nOllama è un piano mensile con crediti inclusi. Quale piano hai?");
+    console.log("  1. Pro (consigliato)  2. Max  3. Team");
+    const ans = await rl.question("Piano Ollama [Invio = Pro]: ");
+    plan = ["pro","max","team"][parseInt(ans,10)-1] || "pro";
+  }
+  if (rl && !opt("ollama-access")) {
+    console.log("Come vuoi usare il piano mensile Ollama?");
+    console.log("  1. Consigliato: ollama signin + server locale + modelli :cloud (nessuna API key)");
+    console.log("  2. Diretto API key verso ollama.com/api (stesso account/piano/crediti)");
+    const ans = await rl.question("Metodo Ollama [Invio = 1 signin locale]: ");
+    accessMethod = ans.trim() === "2" ? "api-key" : "local-signin";
+  }
+  if (!["pro","max","team"].includes(plan)) throw new Error("--ollama-plan deve essere pro|max|team");
+  if (!["local-signin","api-key"].includes(accessMethod)) throw new Error("--ollama-access deve essere local-signin|api-key");
+  if (accessMethod === "local-signin") console.log("Ollama piano mensile: esegui ollama signin una volta; useremo server locale e modelli :cloud, nessuna API key.");
+  else console.log("Ollama piano mensile diretto: API key solo in OLLAMA_API_KEY; stessi crediti del piano, non pay-as-you-go separato.");
+  return { plan, accessMethod };
+}
+async function discoverSelected(ids, rl) {
+  const selected = [];
+  for (const id of ids) {
+    const def = definitionById(id); if (!def) { console.log(`Provider sconosciuto, salto: ${id}`); continue; }
+    const ollamaOpts = id === "ollama-cloud" ? await ollamaPlanOptions(rl) : {};
+    const access = def.accessMethods?.find(a => a.id === ollamaOpts.accessMethod);
+    process.stdout.write(`Discovery modelli ${def.label}... `);
+    try {
+      const d = await discoverModels({ instanceId: id+"-1", definitionId: id, baseURL: access?.baseURL || def.baseURL, envVar: access?.envVar, ...ollamaOpts }, { mock, force: true });
+      console.log(`${d.models.length} modelli da ${d.source}`);
+      let models = d.models;
+      if (rl && models.length > 1 && !flag("yes")) {
+        console.log(models.map((m,i)=>`  ${i+1}. ${m.id}`).join("\n"));
+        const pick = await rl.question(`Modello preferito per ${def.label} [Invio = automatico dal preset]: `);
+        const idx = parseInt(pick, 10) - 1;
+        if (models[idx]) models = [models[idx], ...models.filter((_,i)=>i!==idx)];
+      }
+      selected.push({ definitionId: id, models, ...ollamaOpts });
+    } catch (e) {
+      console.log(`fallita: ${e.message}`);
+      if (rl && !flag("yes")) {
+        const manual = await rl.question(`ID modello manuale per ${def.label} (Invio = salta provider): `);
+        if (manual.trim()) selected.push({ definitionId: id, models: [{ id: manual.trim() }], ...ollamaOpts });
+      } else if (opt("model")) {
+        const pair = args.filter(a=>a.includes("=")).map(a=>a.split("=")).find(([k])=>k===id);
+        if (pair) selected.push({ definitionId: id, models: [{ id: pair[1] }], ...ollamaOpts });
+      }
+    }
+  }
+  return selected;
+}
+
+async function ensureClaudeCode(ids, rl) {
+  if (!ids.includes("claude-agent")) return ids;
+  const mockScenario = opt("mock-claude-scenario", flag("mock-claude-missing") || process.env.MPO_MOCK_CLAUDE_MISSING === "1" ? "prerequisite-missing" : "ready");
+  let provider = await detectClaudeAgentProvider({ mock, mockScenario });
+  console.log("\nClaude Agent è un provider integrato in OpenCode, non un plugin Anthropic separato.");
+  console.log(provider.opencodeInstalled ? `✓ OpenCode ${provider.opencodeVersion || ""}` : "✗ OpenCode non trovato");
+  if (!provider.providerPresent) {
+    console.log("✗ Provider integrato claude-agent non presente (OpenCode troppo vecchio o assente).");
+    const plan = provider.upgradePlan;
+    console.log(`Aggiornamento ufficiale proposto: ${plan.displayCommand} (${plan.note})`);
+    let choice = opt("opencode-upgrade", "");
+    if (!choice && flag("upgrade-opencode")) choice = "yes";
+    if (!choice && rl) {
+      console.log("  1. Aggiorna OpenCode ora (solo dopo conferma esplicita)");
+      console.log("  2. Mostra comando manuale e salta Claude Agent per ora");
+      console.log("  3. Salta Claude Agent");
+      const ans = await rl.question("Scelta [Invio = 3 Salta]: ");
+      choice = ans.trim() === "1" ? "prompt" : ans.trim() === "2" ? "manual" : "skip";
+    }
+    if (!choice) choice = "skip";
+    if (choice === "manual") { console.log(`Manuale: ${plan.displayCommand}\nPoi: opencode --version && opencode models claude-agent`); return ids.filter(id => id !== "claude-agent"); }
+    if (choice !== "prompt" && choice !== "yes") { console.log("Claude Agent saltato."); return ids.filter(id => id !== "claude-agent"); }
+    if (choice === "prompt") {
+      const confirm = await rl.question("Confermi aggiornamento OpenCode? Scrivi AGGIORNA per procedere: ");
+      if (confirm.trim() !== "AGGIORNA") { console.log("Aggiornamento annullato, niente eseguito."); return ids.filter(id => id !== "claude-agent"); }
+    }
+    const up = await upgradeOpenCode({ consent: true, opencodeVersion: provider.opencodeVersion || "", mock, onLine: line => console.log("  " + line) });
+    for (const line of up.log || []) console.log("  " + line);
+    if (!up.ok) { console.log(`✗ Provider claude-agent ancora non disponibile (${up.reason}). Manuale: ${plan.displayCommand}`); return ids.filter(id => id !== "claude-agent"); }
+    provider = up.provider;
+    console.log(`✓ OpenCode aggiornato; provider integrato claude-agent presente (${provider.opencodeVersion || "versione verificata"}).`);
+  } else {
+    console.log(`✓ Provider integrato claude-agent presente in OpenCode ${provider.opencodeVersion || ""}.`);
+  }
+  const status = provider.claudeCode || await detectClaudeCode({ mock, mockMissing: mockScenario === "prerequisite-missing" });
+  if (status.installed) {
+    console.log(`✓ Prerequisito Claude Code trovato: ${status.version}`);
+    console.log(claudeAgentConnectGuidance().join("\n"));
+    return ids;
+  }
+  const plan = status.installPlan;
+  console.log("\nProvider presente, ma prerequisito Claude Code non trovato nel PATH.");
+  console.log(`Comando ufficiale prerequisito per ${plan.shell}:`);
+  console.log(`  ${plan.displayCommand}`);
+  console.log(`Fonte ufficiale: ${plan.docsUrl}`);
+  let choice = opt("claude-install", "");
+  if (!choice && flag("install-claude-code")) choice = "yes";
+  if (!choice && rl) {
+    console.log("Cosa vuoi fare?");
+    console.log("  1. Installa prerequisito ora (guidato, solo dopo conferma esplicita)");
+    console.log("  2. Mostra comando manuale e salta Claude Agent per ora");
+    console.log("  3. Salta Claude Agent");
+    const ans = await rl.question("Scelta [Invio = 3 Salta Claude Agent]: ");
+    choice = ans.trim() === "1" ? "prompt" : ans.trim() === "2" ? "manual" : "skip";
+  }
+  if (!choice) choice = "skip";
+  if (choice === "manual") {
+    console.log("\nInstallazione manuale ufficiale prerequisito:");
+    console.log(`  ${plan.manualCommand}`);
+    console.log("Poi verifica: claude --version");
+    console.log(claudeAgentConnectGuidance().join("\n"));
+    console.log("Rimuovi prerequisito solo con istruzioni ufficiali:");
+    for (const line of uninstallInstructions()) console.log("  " + line);
+    return ids.filter(id => id !== "claude-agent");
+  }
+  if (choice !== "prompt" && choice !== "yes") { console.log("Claude Agent saltato. Puoi aggiungerlo dopo con: mpo config"); return ids.filter(id => id !== "claude-agent"); }
+  if (choice === "prompt") {
+    const confirm = await rl.question("Confermi installazione prerequisito ufficiale con il comando sopra? Scrivi INSTALLA per procedere: ");
+    if (confirm.trim() !== "INSTALLA") { console.log("Installazione annullata, niente eseguito. Claude Agent saltato."); return ids.filter(id => id !== "claude-agent"); }
+  }
+  console.log("Installazione prerequisito Claude Code in corso (output senza credenziali)...");
+  const result = await installClaudeCode({ consent: true, mock, onLine: line => console.log("  " + line) });
+  for (const line of result.log || []) if (!line.startsWith("Official command")) console.log("  " + line);
+  if (!result.ok) {
+    console.log(`✗ Installazione prerequisito non completata (${result.reason || "errore"}). Manuale: ${plan.manualCommand}`);
+    if (result.reason === "installed-but-not-on-path") console.log("Apri un nuovo PowerShell/terminale e verifica: claude --version");
+    return ids.filter(id => id !== "claude-agent");
+  }
+  console.log(`✓ Prerequisito Claude Code installato/verificato: ${result.version}`);
+  console.log(claudeAgentConnectGuidance().join("\n"));
+  return ids;
+}
+
+async function setup() {
+  console.log("\nMultiProvider Orchestrator by 60s Tech — setup guidato\n");
+  const d = await detect(); printDetect(d);
+  const rl = (input.isTTY || flag("interactive")) && !flag("yes") ? createInterface({ input, output }) : null;
+  let ids = opt("providers") ? opt("providers").split(",").map(s=>s.trim()) : null;
+  if (!ids && rl) {
+    console.log("\nQuali provider hai? (numeri separati da virgola)");
+    PROVIDER_DEFINITIONS.filter(p=>p.id!=="mock").forEach((p,i)=>console.log(`  ${i+1}. ${p.label} [${p.authType}]`));
+    console.log("  0. Mock demo (nessun account)");
+    const ans = await rl.question("Scelta [es. 1,4,11]: ");
+    const list = PROVIDER_DEFINITIONS.filter(p=>p.id!=="mock");
+    ids = ans.split(",").map(s=>parseInt(s.trim(),10)).map(n=> n===0 ? "mock" : list[n-1]?.id).filter(Boolean);
+  }
+  if (!ids?.length) ids = mock ? ["mock","ollama-cloud","github-copilot"] : ["github-copilot","ollama"];
+  ids = await ensureClaudeCode(ids, rl);
+  let preset = opt("preset", "bilanciato");
+  if (rl && !opt("preset")) {
+    console.log("\nPreset: " + Object.entries(PRESETS).map(([k,v],i)=>`${i+1}. ${v.label}`).join("  "));
+    const ans = await rl.question("Preset [Invio = Bilanciato]: ");
+    preset = Object.keys(PRESETS)[parseInt(ans,10)-1] || "bilanciato";
+  }
+  let budget = opt("budget") ? Number(opt("budget")) : undefined;
+  if (rl && budget === undefined) {
+    const ans = await rl.question(`Budget massimo per task in $ [Invio = ${PRESETS[preset].budgetUsd}]: `);
+    if (ans.trim()) budget = Number(ans);
+  }
+  const selected = await discoverSelected(ids, rl);
+  if (!selected.length) { console.error("Nessun provider con modelli. Collega un provider in OpenCode (/connect) o imposta env var, poi riprova: mpo setup"); rl?.close(); process.exitCode = 1; return; }
+  const config = buildConfig({ selected, preset, budgetUsd: budget });
+  console.log("\n--- Anteprima configurazione ---\n" + summarizeConfig(config));
+  console.log("\n--- Diff ---\n" + diffSummary(readConfig(outFile), config));
+  const v = validateConfig(config);
+  console.log(v.ok ? "✓ Validazione ok" : "✗ Errori: " + v.errors.join("; "));
+  if (v.warnings.length) console.log("Avvisi: " + v.warnings.join("; "));
+  if (!v.ok) { rl?.close(); process.exitCode = 1; return; }
+  if (flag("dry-run")) { console.log("\nDry-run: niente scritto."); rl?.close(); return; }
+  if (rl) { const ok = await rl.question("\nScrivo configurazione e agent-pack (backup automatico)? [S/n]: "); if (/^n/i.test(ok.trim())) { console.log("Annullato, niente scritto."); rl.close(); return; } }
+  rl?.close();
+  const res = writeConfigWithBackup(config, outFile);
+  console.log(`\n✓ Config: ${res.outFile}${res.backup ? `\n✓ Backup precedente: ${res.backup}` : ""}\n✓ Agent pack: ${res.packDir}`);
+  console.log("\nPronto. Prossimi passi:\n  1. Copia agent-pack/.opencode nel tuo progetto (o usa --out nella cartella progetto)\n  2. Da PowerShell/terminale nel progetto:  opencode\n  3. Controllo:  mpo doctor    Test:  mpo test    Modifica config:  mpo config  (chiede CLI o Web)");
+}
+async function doctor() {
+  console.log("MultiProvider Orchestrator — doctor\n");
+  printDetect(await detect());
+  const claudeProvider = await detectClaudeAgentProvider({ mock, mockScenario: opt("mock-claude-scenario", flag("mock-claude-missing") ? "prerequisite-missing" : "ready") });
+  console.log(claudeProvider.providerPresent ? `✓ Claude Agent provider integrato OpenCode presente (${claudeProvider.opencodeVersion || ""}); prerequisito Claude Code: ${claudeProvider.claudeCode?.installed ? claudeProvider.claudeCode.version : "mancante"}` : `· Provider integrato claude-agent assente in OpenCode ${claudeProvider.opencodeVersion || ""}. Aggiornamento guidato: mpo setup (consenso esplicito) oppure ${claudeProvider.upgradePlan?.displayCommand}`);
+  const cfg = readConfig(outFile);
+  if (!cfg) { console.log(`✗ Nessuna config in ${outFile}. Esegui: mpo setup`); return; }
+  const v = validateConfig(cfg);
+  console.log(v.ok ? "✓ Config valida" : "✗ Config: " + v.errors.join("; "));
+  console.log(summarizeConfig(cfg));
+}
+async function testCmd() {
+  const cfg = readConfig(outFile);
+  if (!cfg) { console.error("Nessuna config. Esegui: mpo setup" + (mock ? " --mock --yes" : "")); process.exitCode = 1; return; }
+  const v = validateConfig(cfg); console.log(v.ok ? "✓ Config valida" : "✗ " + v.errors.join("; "));
+  for (const p of cfg.providers) {
+    try { const d = await discoverModels(p, { mock, force: true }); console.log(`✓ ${p.label}: ${d.models.length} modelli (${d.source})`); }
+    catch (e) { console.log(`✗ ${p.label}: discovery fallita — ${e.message}`); }
+  }
+  const cascade = cfg.tasks.implementation || [];
+  const out = await executeCascade({ task: "implementation", cascade, policy: cfg.policy,
+    runner: async (e, attempt) => { if (mock && e === cascade[0]) throw Object.assign(new Error("rate limit (simulato)"), { status: 429 }); return { costUsd: 0, result: "ok" }; } });
+  console.log(out.ok ? `✓ Simulazione cascata implementation: ok via ${out.entry.providerInstanceId}/${out.entry.modelId}${mock ? " (primo provider 429 simulato → fallback)" : ""}` : `✗ Simulazione cascata: ${out.reason}`);
+}
+async function chooseConfigInterface() {
+  if (flag("cli") && flag("web")) throw new Error("Usa solo una interfaccia: mpo config --cli oppure mpo config --web");
+  if (flag("cli")) return "cli";
+  if (flag("web")) return "web";
+  if (flag("yes")) return "cli";
+  const rl = createInterface({ input, output });
+  try {
+    console.log("Come vuoi configurare MultiProvider Orchestrator?");
+    console.log("  1. CLI — wizard con domande e proposte consigliate");
+    console.log("  2. Web — interfaccia locale nel browser (nessuna installazione specifica)");
+    const answer = await rl.question("Scelta [Invio = 1 CLI]: ");
+    return answer.trim() === "2" || /^web$/i.test(answer.trim()) ? "web" : "cli";
+  } catch {
+    return "cli";
+  } finally {
+    rl.close();
+  }
+}
+function openBrowser(url) {
+  const commands = {
+    win32: ["cmd", ["/c", "start", "", url]],
+    darwin: ["open", [url]],
+    linux: ["xdg-open", [url]],
+  };
+  const command = commands[process.platform];
+  if (!command) return false;
+  try {
+    const child = spawn(command[0], command[1], { detached: true, stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function configCmd() {
+  const choice = await chooseConfigInterface();
+  if (choice === "cli") {
+    const cfg = readConfig(outFile);
+    if (cfg) console.log("Configurazione attuale:\n" + summarizeConfig(cfg) + "\n");
+    await setup();
+    return;
+  }
+  const requestedPort = opt("port");
+  const port = requestedPort === undefined ? 4317 : Number(requestedPort);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Porta non valida: usa --port 4317");
+  const { url } = await startConfigServer(port);
+  console.log(`Interfaccia Web locale: ${url}`);
+  console.log("Nessuna installazione specifica: usa il browser già presente. Server solo su 127.0.0.1; Ctrl+C per fermarlo.");
+  if (!flag("no-open")) {
+    console.log(openBrowser(url) ? "Apro il browser..." : `Non riesco ad aprire il browser automaticamente: apri ${url}`);
+  }
+}
+function help() {
+  console.log(`MultiProvider Orchestrator by 60s Tech
+Uso:
+  mpo setup [--providers github-copilot,ollama-cloud,ollama] [--ollama-plan pro|max|team] [--ollama-access local-signin|api-key] [--opencode-upgrade prompt|manual|skip|yes] [--upgrade-opencode] [--claude-install prompt|manual|skip|yes] [--install-claude-code] [--preset bilanciato|risparmio|qualita|locale] [--budget 2] [--dry-run] [--mock] [--yes] [--out file]
+  mpo doctor     rileva OpenCode/provider/env/config
+  mpo config [--cli|--web] [--port 4317] [--no-open]
+                 senza flag chiede: 1 CLI wizard (Invio) oppure 2 Web locale
+  mpo test [--mock]  valida, discovery, simula cascata/fallback
+  mpo rollback   ripristina ultimo backup config
+Installa da OpenCode:  opencode plugin add github:60stech/opencode-multiprovider-orchestrator
+Poi configura:  npx --yes github:60stech/opencode-multiprovider-orchestrator config  (oppure mpo config)`);
+}
+try {
+  if (cmd === "setup") await setup();
+  else if (cmd === "doctor") await doctor();
+  else if (cmd === "test") await testCmd();
+  else if (cmd === "rollback") { const r = rollbackLatest(outFile); console.log(`✓ Ripristinato ${r.outFile} da ${r.restoredFrom}`); }
+  else if (cmd === "config") await configCmd();
+  else help();
+} catch (e) { console.error("Errore:", e.message); process.exitCode = 1; }
