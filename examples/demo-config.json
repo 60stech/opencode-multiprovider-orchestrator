@@ -1,0 +1,136 @@
+{
+  "policy": {
+    "budgetUsd": 2,
+    "maxFallbacks": 2,
+    "reviewerDifferentFromCoder": true
+  },
+  "providers": [
+    {
+      "definitionId": "github-copilot",
+      "instanceId": "github-copilot-1",
+      "label": "Muse Pro"
+    },
+    {
+      "baseURL": "http://127.0.0.1:11434",
+      "definitionId": "ollama-cloud",
+      "instanceId": "ollama-cloud-1",
+      "label": "Ollama piano mensile (Pro/Max/Team)",
+      "plan": "pro",
+      "accessMethod": "local-signin"
+    },
+    {
+      "baseURL": "http://127.0.0.1:11434",
+      "definitionId": "ollama",
+      "instanceId": "ollama-1",
+      "label": "Ollama locale"
+    },
+    {
+      "definitionId": "claude-agent",
+      "instanceId": "claude-agent-1",
+      "label": "Claude Pro via Claude Code"
+    }
+  ],
+  "tasks": {
+    "debugging": [
+      {
+        "estimatedCostUsd": 0.04,
+        "maxAttempts": 2,
+        "modelId": "mock-versatile",
+        "providerInstanceId": "github-copilot-1"
+      },
+      {
+        "estimatedCostUsd": 0.02,
+        "maxAttempts": 1,
+        "modelId": "mock-deepseek:cloud",
+        "providerInstanceId": "ollama-cloud-1"
+      }
+    ],
+    "documentation": [
+      {
+        "estimatedCostUsd": 0.01,
+        "maxAttempts": 1,
+        "modelId": "mock-glm:cloud",
+        "providerInstanceId": "ollama-cloud-1"
+      }
+    ],
+    "implementation": [
+      {
+        "estimatedCostUsd": 0.04,
+        "maxAttempts": 1,
+        "modelId": "mock-versatile",
+        "providerInstanceId": "github-copilot-1"
+      },
+      {
+        "estimatedCostUsd": 0.02,
+        "maxAttempts": 1,
+        "modelId": "mock-glm:cloud",
+        "providerInstanceId": "ollama-cloud-1"
+      },
+      {
+        "estimatedCostUsd": 0,
+        "maxAttempts": 1,
+        "modelId": "mock-local-32b",
+        "providerInstanceId": "ollama-1"
+      }
+    ],
+    "orchestration": [
+      {
+        "estimatedCostUsd": 0.02,
+        "maxAttempts": 1,
+        "modelId": "mock-versatile",
+        "providerInstanceId": "github-copilot-1"
+      }
+    ],
+    "planning": [
+      {
+        "estimatedCostUsd": 0.05,
+        "maxAttempts": 1,
+        "modelId": "sonnet",
+        "providerInstanceId": "claude-agent-1"
+      },
+      {
+        "estimatedCostUsd": 0.03,
+        "maxAttempts": 1,
+        "modelId": "mock-sonnet",
+        "providerInstanceId": "github-copilot-1"
+      }
+    ],
+    "research": [
+      {
+        "estimatedCostUsd": 0.01,
+        "maxAttempts": 1,
+        "modelId": "mock-glm:cloud",
+        "providerInstanceId": "ollama-cloud-1"
+      },
+      {
+        "estimatedCostUsd": 0,
+        "maxAttempts": 1,
+        "modelId": "mock-local-8b",
+        "providerInstanceId": "ollama-1"
+      }
+    ],
+    "review": [
+      {
+        "estimatedCostUsd": 0.03,
+        "maxAttempts": 1,
+        "modelId": "mock-kimi:cloud",
+        "providerInstanceId": "ollama-cloud-1"
+      },
+      {
+        "estimatedCostUsd": 0.05,
+        "maxAttempts": 1,
+        "modelId": "sonnet",
+        "providerInstanceId": "claude-agent-1"
+      }
+    ],
+    "testing": [
+      {
+        "estimatedCostUsd": 0,
+        "maxAttempts": 1,
+        "modelId": "mock-local-8b",
+        "providerInstanceId": "ollama-1"
+      }
+    ]
+  },
+  "version": 1
+}
