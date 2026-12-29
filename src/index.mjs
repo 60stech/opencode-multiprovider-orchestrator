@@ -15,7 +15,7 @@ export default Plugin.define({
         description: "MultiProvider Orchestrator: configure providers/cascades from a terminal with `mpo config` (CLI/Web choice).",
         async execute() {
           await ctx.storage.set("lastCommandAt", new Date().toISOString());
-          throw new Error("MultiProvider Orchestrator è installato. Per configurarlo apri un terminale ed esegui: npx --yes github:60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config` se hai installato la CLI globale).");
+          throw new Error("MultiProvider Orchestrator è installato. Per configurarlo apri un terminale ed esegui: npx @60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config` se hai installato la CLI globale).");
         },
       });
     });
