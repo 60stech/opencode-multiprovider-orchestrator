@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.15
+- Auto-configura: provider ruotati tra task (OpenRouter/Copilot/Ollama ecc. usati davvero), OpenCode solo orchestrazione/fallback finale; fix instanceId.
+
 ## 0.1.14
 - Plugin: agent-pack auto-installato nel progetto all avvio se mancante, mai sovrascritto.
 
