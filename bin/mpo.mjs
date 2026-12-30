@@ -10,6 +10,7 @@ import { discoverModels } from "../src/discovery.mjs";
 import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeConfigWithBackup, rollbackLatest, readConfig } from "../src/setup.mjs";
 import { startConfigServer } from "../src/server.mjs";
 import { opencodeCommand } from "../src/opencode-command.mjs";
+import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -54,7 +55,7 @@ async function ollamaPlanOptions(rl) {
   else console.log("Ollama piano mensile diretto: API key solo in OLLAMA_API_KEY; stessi crediti del piano, non pay-as-you-go separato.");
   return { plan, accessMethod };
 }
-async function discoverSelected(ids, rl) {
+async function discoverSelected(ids, rl, preset = "bilanciato") {
   const selected = [];
   for (const id of ids) {
     const def = definitionById(id); if (!def) { console.log(`Provider sconosciuto, salto: ${id}`); continue; }
@@ -66,7 +67,9 @@ async function discoverSelected(ids, rl) {
       console.log(`${d.models.length} modelli da ${d.source}`);
       let models = d.models;
       if (rl && models.length > 1 && !flag("yes")) {
-        console.log(models.map((m,i)=>`  ${i+1}. ${m.id}`).join("\n"));
+        const recommended = recommendModel(models, "implementation", preset);
+        console.log("  (*) consigliato per implementation con preset " + preset);
+        console.log(models.map((m,i)=>`  ${i+1}. ${formatModelLabel(m, { recommended: m.id === recommended?.id, task: "implementation" })}`).join("\n"));
         const pick = await rl.question(`Modello preferito per ${def.label} [Invio = automatico dal preset]: `);
         const idx = parseInt(pick, 10) - 1;
         if (models[idx]) models = [models[idx], ...models.filter((_,i)=>i!==idx)];
@@ -195,7 +198,7 @@ async function setup() {
     const ans = await rl.question(`Budget massimo per task in $ [Invio = ${PRESETS[preset].budgetUsd}]: `);
     if (ans.trim()) budget = Number(ans);
   }
-  const selected = await discoverSelected(ids, rl);
+  const selected = await discoverSelected(ids, rl, preset);
   if (!selected.length) { console.error("Nessun provider con modelli. Collega un provider in OpenCode (/connect) o imposta env var, poi riprova: mpo setup"); rl?.close(); process.exitCode = 1; return; }
   const config = buildConfig({ selected, preset, budgetUsd: budget });
   console.log("\n--- Anteprima configurazione ---\n" + summarizeConfig(config));
