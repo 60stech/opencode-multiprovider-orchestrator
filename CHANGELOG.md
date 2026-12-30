@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.12
+- Web: pulsante "Auto-configura tutti i task": per ogni task modello suggerito (*), tutti gli N account dello stesso provider in fallback con stesso modello, più un provider diverso come fallback finale.
+
 ## 0.1.11
 - Modelli sempre in ordine alfabetico (discovery, card, dropdown); se modello cascata assente/non più disponibile viene selezionato automaticamente quello suggerito (*) per task.
 

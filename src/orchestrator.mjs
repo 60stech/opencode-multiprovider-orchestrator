@@ -15,7 +15,7 @@ export function classifyRequest(request = "", hint) {
   if (hint && hint !== "auto") return hint;
   const s = request.toLowerCase();
   if (/\b(bug|errore|crash|fix|debug|non funziona|regressione)\b/.test(s)) return "bug";
-  if (/\b(postgis|gis|proiezion|coordinate|oracle spatial|geometr)/.test(s)) return "gis";
+  if (/\b(postgis|gis|proiezion|coordinate|oracle spatial|geometr)/.test(s)) return "implementation";
   if (/\b(documenta|readme|guida|changelog|docs)\b/.test(s)) return "docs";
   if (/\b(cerca|ricerca|confronta|versioni|documentazione ufficiale|come funziona)\b/.test(s)) return "research";
   if (/\b(implementa|aggiungi|crea|feature|sviluppa|refactor)\b/.test(s)) return "feature";
@@ -26,7 +26,6 @@ export function classifyRequest(request = "", hint) {
 const PIPELINES = {
   feature: [["researcher", "planner"], ["coder"], ["tester", "reviewer"]],
   bug: [["debugger"], ["tester", "reviewer"]],
-  gis: [["researcher", "planner"], ["coder"], ["tester", "reviewer"]],
   docs: [["docs"], ["reviewer"]],
   research: [["researcher"]],
   question: [["researcher"]],
