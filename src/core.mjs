@@ -1,6 +1,7 @@
 // MultiProvider Orchestrator by 60s Tech — core (no credentials, no prompt/code logging)
 
 export const PROVIDER_DEFINITIONS = [
+  { id: "opencode", label: "OpenCode (modello sessione corrente)", authType: "opencode-session", opencodeProviderId: "opencode", discovery: "opencode-cli", plan: "default OpenCode", note: "Orchestratore di default: usa modello corrente selezionato in OpenCode. Fallback finale sempre OpenCode." },
   { id: "github-copilot", label: "Github Copilot (Free/Pro/Pro+/Max/Business)", authType: "oauth-subscription", opencodeProviderId: "github-copilot", discovery: "opencode-cli", plan: "Copilot Free/Pro/Pro+/Max/Business", note: "Device OAuth in OpenCode /connect. Models depend on account/plan/policy." },
   { id: "muse-api", label: "Muse API (Meta Model API)", authType: "api-key", opencodeProviderId: "meta", discovery: "openai-compatible", baseURL: "https://api.meta.ai/v1", envVar: "MODEL_API_KEY", plan: "Meta Model API pay-as-you-go/preview", note: "Muse Spark/Wonder via Meta Model API. Separate from Muse app credits and from Muse; requires MODEL_API_KEY from dev.meta.ai." },
   { id: "chatgpt", label: "ChatGPT Plus/Pro", authType: "oauth-subscription", opencodeProviderId: "openai", discovery: "opencode-cli", plan: "ChatGPT Plus/Pro", note: "OpenCode: connect OpenAI, choose Sign in with ChatGPT. Usage counts against plan." },
@@ -21,7 +22,7 @@ export const PROVIDER_DEFINITIONS = [
   { id: "mock", label: "Mock provider (demo/test)", authType: "mock", opencodeProviderId: "mock", discovery: "mock", plan: "demo only" },
 ];
 
-export const TASK_TYPES = ["orchestration","planning","implementation","debugging","review","research","testing","documentation","gis"];
+export const TASK_TYPES = ["orchestration","planning","implementation","debugging","review","research","testing","documentation"];
 
 const FORBIDDEN_KEYS = /^(api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|secret|password|authorization|cookie)$/i;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;

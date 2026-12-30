@@ -25,7 +25,6 @@ export const TASK_PROFILES = {
   research: { inputTokens: 40000, outputTokens: 5000, quality: 0.65, cost: 0.35 },
   testing: { inputTokens: 30000, outputTokens: 4000, quality: 0.55, cost: 0.45 },
   documentation: { inputTokens: 20000, outputTokens: 5000, quality: 0.45, cost: 0.55 },
-  gis: { inputTokens: 40000, outputTokens: 5000, quality: 0.75, cost: 0.25 },
 };
 const norm = s => String(s || "").toLowerCase().replace(/[._]/g, "-");
 function catalogModel(catalog, definitionId, modelId) {

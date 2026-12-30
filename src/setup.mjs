@@ -28,7 +28,7 @@ const TASK_TIERS = {
   orchestration:["versatile","economy","local"], planning:["strong","versatile","economy"],
   implementation:["versatile","economy","local"], debugging:["strong","versatile","economy"],
   review:["strong","versatile","economy"], research:["economy","versatile","local"],
-  testing:["local","economy","versatile"], documentation:["economy","local","versatile"], gis:["versatile","strong","economy"],
+  testing:["local","economy","versatile"], documentation:["economy","local","versatile"],
 };
 export function buildConfig({ selected, preset = "bilanciato", budgetUsd } = {}) {
   // selected: [{definitionId, models:[{id}], instanceId?}]
