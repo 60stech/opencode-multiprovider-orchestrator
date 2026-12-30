@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.17
+- Rilevamento account connessi: riconosce GitHub Copilot anche se auth list mostra nome display invece id.
+
 ## 0.1.16
 - Github Copilot Free: se discovery modelli fallisce/non espone elenco, modello auto dichiarato invece di errore.
 
