@@ -1,5 +1,6 @@
 import { Plugin } from "@opencode/plugin";
 import { checkForUpdate, updateMessage } from "./update-check.mjs";
+import { ensureAgentPack } from "./agent-pack-install.mjs";
 
 // Server entrypoint for OpenCode V2.
 // The interactive configuration wizard remains the companion `mpo` CLI:
@@ -9,7 +10,8 @@ export default Plugin.define({
   id: "60stech.multiprovider-orchestrator",
   async setup(ctx) {
     await ctx.storage.set("loaded", true);
-    await ctx.storage.set("version", "0.1.6");
+    await ctx.storage.set("version", "0.1.14");
+    try { const r = ensureAgentPack(process.cwd()); if (r.installed.length) console.error("[MultiProvider Orchestrator] Agent-pack installato nel progetto: " + r.installed.join(", ")); } catch {}
     try {
       const ac = new AbortController();
       (async () => {
