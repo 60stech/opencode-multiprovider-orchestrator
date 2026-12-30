@@ -180,7 +180,7 @@ export function generateAgentPack(config) {
   const providerOf = id => config.providers.find(p => p.instanceId === id);
   const files = {};
   for (const [name, mode, task, prompt, perms] of AGENTS) {
-    const first = config.tasks?.[task]?.[0];
+    const entries=config.tasks?.[task]||[]; const first = task==="orchestration" ? (entries.find(e=>{const p=providerOf(e.providerInstanceId); return p&&p.definitionId!=="opencode";})||entries[0]) : entries[0];
     const prov = first ? providerOf(first.providerInstanceId) : null;
     const def = prov ? definitionById(prov.definitionId) : null;
     const opencodeProviderId = prov?.definitionId === "ollama-cloud" && prov.accessMethod === "api-key" ? "ollama-cloud" : def?.opencodeProviderId;
