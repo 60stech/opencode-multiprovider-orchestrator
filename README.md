@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.4 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.5 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -114,6 +114,8 @@ Comandi: `mpo setup|doctor|config|test|rollback`. `mpo config` senza flag chiede
 
 ## Provider definibili
 Muse OAuth · Muse API (Meta Model API, MODEL_API_KEY) · ChatGPT Plus/Pro OAuth · Claude Agent provider integrato OpenCode (prerequisito Claude Code + login) · **Ollama piano mensile Pro/Max/Team** (`ollama-cloud`: consigliato signin locale `:cloud`, API key solo diretto opzionale) · OpenCode Go · API key pay-as-you-go (OpenRouter/Anthropic/OpenAI/Gemini/custom OpenAI-compatible) · Ollama locale/LM Studio/vLLM senza chiave · Mock demo.
+
+Prezzi modelli: dopo discovery CLI/Web mostrano prezzo input/output per 1M token, costo task stimato e modello consigliato per task con `(*)`; fonte Models.dev (cache 24h) più prezzi noti provider, `n/d` se non verificabile. Github Copilot Free `auto` non espone prezzo modello e consuma crediti piano; locale costo marginale 0.
 
 Discovery modelli: `opencode models <provider>` (account reale), endpoint OpenAI-compatible `/models`, Ollama locale `/api/tags` (per piano mensile signin filtra modelli `:cloud`), diretto Ollama `https://ollama.com/api/tags`, mock dichiarato. Cache con timestamp; se discovery fallisce, errore chiaro, **nessuna sostituzione mock silenziosa**.
 

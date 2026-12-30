@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — 2026-12-30
+
+- After model discovery, CLI and Web show input/output prices per 1M tokens, estimated task cost, pricing source and the recommended model for the selected task marked `(*)`. Prices come from Models.dev (24h cache) plus known provider prices; unverifiable prices stay `n/d`. Github Copilot Free `auto` is shown as plan-credit based with no exposed model price; local models show zero marginal cost.
+
+
 ## 0.1.4 — 2026-12-30
 
 - Provider label set to Github Copilot (Free/Pro/Pro+/Max/Business), separate from Muse API.
