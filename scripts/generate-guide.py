@@ -196,7 +196,7 @@ p.bullets(["Reale: entrypoint plugin OpenCode V2, wizard CLI/Web, discovery impl
 p.h("Checklist primo test sicuro")
 p.bullets(["Progetto separato, non produzione.","Provider collegati con /connect o signin ufficiale.","Nessuna chiave incollata nel plugin.","Diff letto prima della conferma.","Doctor/test eseguiti.","Rollback provato o backup individuato."])
 p.callout("Termini e piani", "Usa solo account, piani e API secondo le regole dei provider. Niente account multipli per aggirare limiti, niente token riusati, niente bypass.")
-p.muted("MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v0.1.2 beta · 30/12/2026")
+p.muted("MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v0.1.3 beta · 30/12/2026")
 pages.append(p)
 
 for i,p in enumerate(pages,1):
