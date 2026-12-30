@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.21
+- Fallback finale OpenCode current-session automatico al salvataggio, nascosto nei task Web.
+
 ## 0.1.20
 - Web OpenCode current-session sempre disponibile senza discovery, salvataggio non bloccato.
 
