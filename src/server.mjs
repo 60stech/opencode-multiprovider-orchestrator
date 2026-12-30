@@ -16,7 +16,7 @@ import { checkForUpdate } from "./update-check.mjs";
 import { saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "./credentials.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { opencodeCommand, opencodeExec } from "./opencode-command.mjs";
+import { reloadOpenCode, opencodeCommand, opencodeExec } from "./opencode-command.mjs";
 import { openCodeProvider, UsageRpc } from "./usage.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "./claude-code.mjs";
 
@@ -41,7 +41,7 @@ async function readUsage() {
   return { ok: !!data?.providers, providers: [...(data?.providers || []), ...(own ? [own] : [])], thresholds: data?.thresholds };
 }
 
-export function createConfigServer() {
+export function createConfigServer({ reload = reloadOpenCode } = {}) {
 let modelList = null, modelListAt = 0;
 const openCodeModels = async (fresh) => {
   if (fresh || !modelList?.ok || Date.now() - modelListAt > 60000) { modelList = await listOpenCodeModels(); modelListAt = Date.now(); }
@@ -112,7 +112,8 @@ return createServer(async (req, res) => {
       // Global agents are registered by the plugin at runtime: agent files belong to projects only.
       const pack = scope === "project" ? ensureAgentPack(process.cwd()) : { installed: [] };
       if (scope === "global") retireAgentFiles(dirname(outFile));
-      return send(res, 200, { ok: true, scope, file: outFile, backup: written.backup || null, agentPackInstalled: pack.installed, models: checks.models, warnings: v.warnings });
+      const reloaded = await reload();
+      return send(res, 200, { ok: true, scope, reload: reloaded, file: outFile, backup: written.backup || null, agentPackInstalled: pack.installed, models: checks.models, warnings: v.warnings });
     }
     if (url.pathname === "/api/suggest" && req.method === "POST") {
       const { config, tasks, count, weight = 50, mock } = await body(req);

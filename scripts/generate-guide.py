@@ -111,7 +111,7 @@ p.code(["opencode reload","opencode plugin list"])
 p.p("Senza reload, plugin list può risultare vuoto anche se installazione è riuscita.")
 p.h("3. Configura")
 p.code("npx @60stech/opencode-multiprovider-orchestrator config")
-p.p("Scegli 1 CLI o 2 Web. Windows: se PowerShell blocca opencode.ps1, usa opencode.cmd.")
+p.p("Scegli 1 CLI o 2 Web. Dopo il salvataggio OpenCode si ricarica da solo. Windows: se PowerShell blocca opencode.ps1, usa opencode.cmd.")
 pages.append(p)
 #3 manual/remove/reliability
 p=Page("Alternative, rimozione e sicurezza")
@@ -131,7 +131,7 @@ p.code("mpo config")
 p.p("Invio sceglie CLI. Puoi saltare la domanda con mpo config --cli oppure mpo config --web.")
 p.image("guide-images/cli-07-config-scelta-cli-web.png", "CLI: domande brevi, proposte consigliate, Invio per accettare.", 300)
 p.image("guide-images/web-01-scelta-web-url-locale.png", "Web: server solo locale su 127.0.0.1, nessuna installazione specifica.", 300)
-p.bullets(["CLI: più veloce, guidata, ideale al primo setup.","Web: più visiva, con i gruppi, i modelli suggeriti e i crediti dei provider.","Entrambe scrivono la stessa configurazione senza credenziali.","Globale: vale per tutti i progetti. Con --project ne personalizzi uno, che non usa più quella globale."])
+p.bullets(["CLI: più veloce, guidata, ideale al primo setup.","Web: più visiva, con i gruppi, i modelli suggeriti e i crediti dei provider.","Entrambe salvano la stessa configurazione, senza credenziali, e ricaricano OpenCode da sole.","Globale: vale per tutti i progetti. Con --project ne personalizzi uno, che non usa più quella globale."])
 pages.append(p)
 #5 providers
 p=Page("Provider: piani, API e locale")
@@ -175,7 +175,7 @@ p.bullets([
 "Analisi (researcher): ricerca e piani, sola lettura.",
 "Sviluppo (coder): codice, errori, test, documentazione.",
 "Revisione (reviewer): controllo con un altro provider."])
-p.image("guide-images/web-08-gruppi-e-suggerimenti.png", "Pagina Web: gruppi, modelli suggeriti e catena.", 600)
+p.image("guide-images/web-08-gruppi-e-suggerimenti.png", "Pagina Web: gruppi, modelli suggeriti e catena.", 430)
 p.callout("Perché pochi agenti", "Ogni delega apre un contesto nuovo, circa 16.000 token nelle nostre prove. Se un lavoro merita un modello suo, usa Personalizza un task.")
 pages.append(p)
 #9 benchmarks and prices
@@ -190,7 +190,7 @@ p.bullets([
 p.h("Ogni quanto")
 p.p("Ogni 24 ore con OpenCode aperto, e quando apri la configurazione. Se trova un modello nettamente migliore allo stesso costo, o meno caro a pari qualità, vedi un avviso:")
 p.code(["MPO: modelli più convenienti","Sviluppo: modello B invece di modello A","(qualità 52 → 58, costo stimato -40%)"])
-p.callout("Decidi sempre tu", "È solo un avviso, mostrato una volta: i modelli salvati non cambiano. Senza prezzo o punteggio, come per Copilot auto, non c'è confronto.", GREEN)
+p.callout("Decidi sempre tu", "È solo un avviso, mostrato una volta: i modelli salvati non cambiano. Senza prezzo o punteggio, come per Copilot auto, non c'è confronto.")
 pages.append(p)
 #10 from scores to suggestions
 p=Page("Dai punteggi al suggerimento")
@@ -205,14 +205,17 @@ p.bullets([
 "Sposta il cursore verso Prezzo per spendere meno.",
 "Premi Suggerisci per tutti e controlla l'elenco.",
 "Premi Prova modello sul primo di ogni gruppo.",
-"Salva, poi esegui opencode reload."])
+"Salva: OpenCode si ricarica da solo."])
 p.callout("Gratis non vuol dire sempre disponibile", "I modelli gratuiti hanno limiti di richieste e possono essere sovraccarichi. Tieni in catena anche un modello a basso costo.")
 p.p("Dopo qualche giorno di lavoro, /mpo costs mostra quanto avresti speso con gli altri modelli configurati.")
 pages.append(p)
 #11 example of suggestions
 p=Page("Esempio di suggerimenti")
-p.p("Tre modelli per gruppo, cursore al centro, provider OpenCode, OpenRouter e Copilot.")
-p.image("guide-images/web-09-modelli-suggeriti.png", "Schermata reale del 30/12/2026: prezzi e punteggi cambiano.", 1150)
+p.p("Tre modelli per gruppo, con Github Copilot, Ollama piano mensile e Ollama locale.")
+p.image("guide-images/web-09-modelli-suggeriti.png", "Valori dimostrativi: i tuoi dipendono da account e giorno.", 616)
+p.h("Come leggerlo")
+p.bullets(["Il primo modello lavora, gli altri subentrano se si ferma.","Prezzo: dollari per 1M di token in ingresso.","~ qualità stimata; n/d nessun punteggio pubblicato.","Revisione parte da un provider diverso da Sviluppo."])
+p.callout("Prima di salvare", "Se un modello non ti convince cambialo a mano, poi usa Prova modello.")
 pages.append(p)
 #12 daily use
 p=Page("Uso quotidiano in OpenCode")
@@ -232,8 +235,8 @@ p.h("Quando scatta")
 p.bullets(["Troppe richieste (429).","Crediti o quota esauriti (402).","Accesso non valido o modello non disponibile.","Errore del provider o nessuna risposta."])
 p.h("Come si comporta")
 p.bullets(["Il modello fallito riposa 5 minuti, poi torna primo.","Max fallback limita i cambi per ogni richiesta.","Un avviso dice quale modello è cambiato e perché.","In fondo resta il modello scelto in OpenCode."])
-p.code(["↪ researcher · troppe richieste","    da openrouter/z-ai/glm-5.3:free","    a  github-copilot/auto"])
 p.callout("Quando non scatta", "Contenuto rifiutato, richiesta non valida o contesto pieno: di solito cambiare modello non basta. Vale solo per gli agenti MPO, non per una sessione con MPO spento.")
+p.image("guide-images/web-06-dashboard-stato-fallback.png", "In OpenCode: modelli al lavoro, crediti e cambi.", 270)
 pages.append(p)
 #14 commands
 p=Page("Comandi da terminale")
@@ -241,15 +244,15 @@ p.code(["mpo setup     # primo setup guidato","mpo config    # scelta CLI/Web","
 p.p("Se non hai la CLI globale, sostituisci mpo con:")
 p.code("npx @60stech/opencode-multiprovider-orchestrator <comando>")
 p.h("Uso quotidiano")
-p.bullets(["Nel progetto apri OpenCode normalmente: opencode.","Controlla plugin: opencode plugin list.","Dopo modifiche config: opencode reload.","Prova reale dei modelli: mpo doctor --test-models (consuma pochi token).","Se qualcosa non torna: mpo doctor, poi mpo rollback."])
+p.bullets(["Nel progetto apri OpenCode normalmente: opencode.","Controlla plugin: opencode plugin list.","Dopo il salvataggio OpenCode si ricarica da solo.","Prova reale dei modelli: mpo doctor --test-models (consuma pochi token).","Se qualcosa non torna: mpo doctor, poi mpo rollback."])
 p.image("guide-images/cli-06-doctor-test-opencode.png", max_h=260)
 pages.append(p)
 #15 example
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
-p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","opencode reload, poi /mpo on nella sessione."])
-p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.", GREEN)
+p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","Scrivi /mpo on nella sessione."])
+p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.")
 pages.append(p)
 #16 limits checklist
 p=Page("Limiti onesti e checklist")

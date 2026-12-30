@@ -11,28 +11,28 @@ Rigenerazione: `python3 generate-guide-images.py`
 *Didascalia: Installa il plugin da OpenCode: `opencode plugin add @60stech/opencode-multiprovider-orchestrator`. Poi ricarica con `opencode reload`, poi verifica con `opencode plugin list` e configura con `mpo config` (scelta CLI/Web).*
 
 ### CLI 2 — Scelta provider
-![Wizard CLI con selezione multipla Copilot Pro, Ollama Pro piano mensile signin locale, Ollama locale, ChatGPT, Claude Code e OpenRouter](cli-02-scelta-provider.png)
-*Didascalia: Configura uno o più provider insieme: abbonamenti OAuth, Ollama Pro/Max/Team piano mensile con signin locale `:cloud` (API key solo diretto opzionale, stessi crediti), altre API key e modelli locali senza chiave.*
+![Wizard CLI con elenco numerato dei provider e scelta 2,6,13](cli-02-scelta-provider.png)
+*Didascalia: Indichi i numeri dei provider che hai: abbonamenti, piani mensili, API key e modelli locali.*
 
 ### CLI 3 — Discovery modelli dinamici
-![Wizard CLI che elenca modelli mock scoperti dinamicamente per Copilot Pro e Ollama Pro piano mensile signin locale](cli-03-discovery-modelli-dinamici.png)
-*Didascalia: I modelli vengono letti dinamicamente dal provider/account, non da una lista hardcodata. Nell'immagine i nomi sono mock dichiarati.*
+![Wizard CLI con i modelli demo di Github Copilot e Ollama e il consigliato (*)](cli-03-discovery-modelli-dinamici.png)
+*Didascalia: I modelli vengono letti dal provider/account. (*) è il consigliato; Invio lascia scegliere al preset. Nomi dimostrativi.*
 
-### CLI 4 — Preset e cascate proposte
-![Wizard CLI con preset Bilanciato e cascate implementazione/review proposte](cli-04-preset-cascate-proposte.png)
-*Didascalia: Scegli il preset e accetta o modifica le cascate per task: implementazione Copilot → Ollama Pro → locale, review con provider diverso dal coder.*
+### CLI 4 — Preset e catene proposte
+![Wizard CLI con preset, budget e una catena per ognuno dei quattro gruppi](cli-04-preset-cascate-proposte.png)
+*Didascalia: Il wizard propone una catena per gruppo; la revisione parte da un provider diverso da quello dello sviluppo.*
 
-### CLI 5 — Riepilogo, conferma e backup
-![Wizard CLI con riepilogo provider, budget, nessuna credenziale salvata, backup e rollback](cli-05-riepilogo-conferma-backup.png)
-*Didascalia: Prima di salvare vedi riepilogo e protezioni: nessuna credenziale salvata, backup automatico e rollback con `mpo rollback`.*
+### CLI 5 — Conferma, backup e ricarica
+![Wizard CLI con diff, conferma, backup e OpenCode ricaricato](cli-05-riepilogo-conferma-backup.png)
+*Didascalia: Prima di salvare vedi le differenze. Dopo la conferma OpenCode si ricarica da solo; `mpo rollback` torna indietro.*
 
 ### CLI 6 — Doctor, test e OpenCode
-![PowerShell con mpo doctor, mpo test con fallback 429 simulato e avvio opencode](cli-06-doctor-test-opencode.png)
-*Didascalia: `mpo doctor` verifica la configurazione, `mpo test` prova il fallback su limite simulato, poi lavori normalmente con `opencode`.*
+![PowerShell con mpo doctor, mpo test --mock e avvio di opencode](cli-06-doctor-test-opencode.png)
+*Didascalia: `mpo doctor` controlla configurazione e modelli, `mpo test --mock` simula un limite 429 e il passaggio al fallback.*
 
 ### CLI 7 — Scelta CLI o Web
-![PowerShell con mpo config che chiede scelta tra wizard CLI e interfaccia Web locale](cli-07-config-scelta-cli-web.png)
-*Didascalia: `mpo config` chiede l'interfaccia: Invio = CLI. Diretto con `mpo config --cli` oppure `mpo config --web`.*
+![PowerShell con scelta CLI o Web e configurazione globale o di progetto](cli-07-config-scelta-cli-web.png)
+*Didascalia: `mpo config` chiede l'interfaccia e dove vale la configurazione: Invio = CLI e globale.*
 
 ## Configurazione Web locale
 
@@ -41,24 +41,24 @@ Rigenerazione: `python3 generate-guide-images.py`
 *Didascalia: La Web non richiede installazioni specifiche: `mpo config --web` avvia un server solo locale e apre il browser su `http://127.0.0.1:4317`.*
 
 ### Web 2 — Provider configurati
-![Interfaccia Web con aggiunta provider e card Copilot Pro, Ollama Pro piano mensile signin locale e Ollama locale](web-02-provider-configurati.png)
-*Didascalia: Aggiungi uno o più provider e verifica subito discovery modelli e tipo di autenticazione.*
+![Interfaccia Web con aggiunta provider e card con modelli, accesso e crediti](web-02-provider-configurati.png)
+*Didascalia: Per ogni provider vedi modelli, tipo di accesso e crediti, se il provider li comunica.*
 
 ### Web 3 — Dropdown provider → modelli dinamici
-![Interfaccia Web con dropdown provider Ollama Pro piano mensile signin locale e dropdown modelli mock popolato dinamicamente](web-03-dropdown-provider-modelli.png)
-*Didascalia: Quando selezioni un provider, il dropdown modelli si popola dinamicamente dai modelli disponibili per quel provider/account.*
+![Interfaccia Web con dropdown modelli, prezzo, qualità e pulsante Prova modello](web-03-dropdown-provider-modelli.png)
+*Didascalia: Il dropdown mostra i modelli del provider con prezzo, costo stimato e qualità. Valori dimostrativi.*
 
-### Web 4 — Cascata task e fallback
-![Interfaccia Web con cascata implementation in tre righe provider/modello e controlli riordina/elimina](web-04-cascata-task-fallback.png)
-*Didascalia: Per ogni task ordini la cascata provider/modello con frecce su/giù: se il primo raggiunge un limite, passa al fallback successivo.*
+### Web 4 — Catena di un gruppo
+![Interfaccia Web con la catena del gruppo Sviluppo in tre righe e i task personalizzabili](web-04-cascata-task-fallback.png)
+*Didascalia: Ordini la catena del gruppo con le frecce. In fondo c'è sempre il modello scelto in OpenCode.*
 
-### Web 5 — Budget, reviewer e salvataggio
-![Interfaccia Web con reviewer diverso dal coder, budget, max fallback, valida/export/salva](web-05-budget-reviewer-salvataggio.png)
-*Didascalia: Imposta budget, massimo fallback e reviewer diverso dal coder; valida ed esporta JSON senza credenziali.*
+### Web 5 — Verifica e salvataggio
+![Interfaccia Web con protezioni, ambito, salvataggio e conferma](web-05-budget-reviewer-salvataggio.png)
+*Didascalia: Scegli se la configurazione è globale o di progetto; dopo il salvataggio è già attiva. Il budget vale solo nella simulazione.*
 
-### Web 6 — Dashboard stato fallback
-![Dashboard Web locale con stato provider, ultimo fallback 429, budget e costo per task riuscito](web-06-dashboard-stato-fallback.png)
-*Didascalia: Stato locale di provider, cooldown, ultimo fallback, crediti inclusi piano mensile Ollama/reset quando disponibili e costo per task riuscito.*
+### Web 6 — Stato e fallback in OpenCode
+![OpenCode con MPO attivo, crediti per account e cambi di modello](web-06-dashboard-stato-fallback.png)
+*Didascalia: In OpenCode vedi gli agenti al lavoro, i crediti per account e quale modello è subentrato.*
 
 ### CLI 8 — Claude Agent integrato OpenCode
 ![Wizard CLI che distingue provider integrato claude-agent assente in OpenCode vecchio e opzioni aggiorna/manuale/salta](cli-08-claude-agent-integrato.png)
@@ -70,8 +70,8 @@ Rigenerazione: `python3 generate-guide-images.py`
 
 ### Web 8 — Gruppi e modelli suggeriti
 ![Pagina Web con numero di modelli da suggerire, cursore Prezzo/Qualità, gruppo Sviluppo e la sua catena](web-08-gruppi-e-suggerimenti.png)
-*Didascalia: schermata reale del 30/12/2026. Sostituisce la vista per singolo task dell'immagine Web 4.*
+*Didascalia: una catena per gruppo.*
 
 ### Web 9 — Pannello dei modelli suggeriti
 ![Pannello con i modelli proposti per ogni gruppo, prezzo, costo stimato e qualità](web-09-modelli-suggeriti.png)
-*Didascalia: schermata reale del 30/12/2026, prezzi e punteggi cambiano. Web 8 e 9 non sono create da `generate-guide-images.py`.*
+*Didascalia: prezzi per 1M token in ingresso e qualità da 0 a 100; i valori sono dimostrativi.*

@@ -310,8 +310,8 @@ $("saveBtn").onclick=()=>busy($("saveBtn"),"Verifica e salvataggio...",async()=>
   if(!j.ok){ await showResult({tone:"error",title:"Configurazione non salvata",text:j.error||"Correggi questi problemi e riprova.",sections:[{title:"Problemi",items:j.errors},{title:"Avvisi",items:j.warnings}]}); return; }
   mergeChecks(j.models); savedConfig=JSON.stringify(currentConfig()); showScope(await (await fetch("/api/config?scope="+j.scope)).json()); render();
   const bad=j.models.some(m=>m.status==="unrecognized"||m.status==="unknown");
-  await showResult({tone:bad||j.warnings?.length?"warn":"ok",title:"Configurazione "+(j.scope==="global"?"globale":"di progetto")+" salvata",sections:[
-    {title:"Per applicarla",items:["Esegui nel terminale: opencode reload","In OpenCode attiva MPO nella sessione con: /mpo on"]},{title:"Avvisi",items:j.warnings},...modelSections(j.models),
+  await showResult({tone:bad||j.warnings?.length||!j.reload.ok?"warn":"ok",title:"Configurazione "+(j.scope==="global"?"globale":"di progetto")+" salvata",sections:[
+    {title:j.reload.ok?"Già attiva in OpenCode":"Salvata, ma OpenCode non si è ricaricato",items:[...(j.reload.ok?["Configurazione ricaricata: non serve altro"]:["Esegui nel terminale: opencode reload","Motivo: "+j.reload.error]),"In OpenCode attiva MPO nella sessione con: /mpo on"]},{title:"Avvisi",items:j.warnings},...modelSections(j.models),
     {title:"File",items:[j.file,...(j.backup?["Copia della versione precedente: "+j.backup]:[])]}]});
 });
 $("exportBtn").onclick=()=>{$("io").value=JSON.stringify(currentConfig(),null,2);};

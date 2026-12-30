@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.29 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.30 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -104,6 +104,7 @@ Il wizard fa tutto lui, domande minime:
 Alla fine, nel progetto da PowerShell: `opencode`. Controlli: `mpo doctor` · `mpo test`.
 
 Per modificare la configurazione: `mpo config` chiede l’interfaccia — **1 CLI** wizard con domande/proposte (Invio = scelta consigliata) oppure **2 Web** locale nel browser. Puoi saltare la domanda con `mpo config --cli` o `mpo config --web`. La Web non richiede installazioni specifiche: avvia un server solo su `127.0.0.1`, prova ad aprire il browser già presente e mostra comunque l’URL (default `http://127.0.0.1:4317`; opzioni `--port` e `--no-open`).
+Dopo il salvataggio OpenCode viene ricaricato da solo, senza interrompere le sessioni al lavoro (`--no-reload` per evitarlo dalla CLI).
 Varianti: `mpo setup --dry-run` (anteprima senza scrivere) · `mpo setup --mock --yes` (demo senza account) · `mpo setup --providers github-copilot,ollama-cloud,ollama --preset bilanciato --budget 2`.
 
 Prima dei provider OAuth: apri OpenCode una volta e fai `/connect` (Copilot/ChatGPT/Claude Agent). **Ollama Pro/Max/Team è un piano mensile con crediti inclusi**: percorso principale `ollama signin` una volta, server Ollama locale e modelli `:cloud`, **nessuna API key creata/inviata**. Solo se scegli accesso diretto senza installazione locale, imposta `OLLAMA_API_KEY` in env: stessa account/piano/crediti, non un piano pay-as-you-go separato; wizard non la chiede e non la salva.
