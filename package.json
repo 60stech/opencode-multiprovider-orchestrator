@@ -14,7 +14,7 @@
     "mpo": "node bin/mpo.mjs"
   },
   "type": "module",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "bin": {
     "mpo": "bin/mpo.mjs",
     "opencode-multiprovider-orchestrator": "bin/mpo.mjs"

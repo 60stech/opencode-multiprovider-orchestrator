@@ -26,6 +26,7 @@ let mockClaudeInstalled = false; let mockProviderPresent = false;
 return createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://127.0.0.1");
+    if (url.pathname === "/api/config" && req.method === "GET") { try { return send(res, 200, { ok:true, config: JSON.parse(await readFile(join(process.cwd(),"multiprovider-orchestrator.json"),"utf8")) }); } catch { return send(res, 200, { ok:false, config:null }); } }
     if (url.pathname === "/api/providers") return send(res, 200, { definitions: PROVIDER_DEFINITIONS, tasks: TASK_TYPES });
     if (url.pathname === "/api/discover" && req.method === "POST") {
       const { instance, mock, force } = await body(req);
