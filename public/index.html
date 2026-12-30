@@ -215,7 +215,7 @@ async function loadDefs(){
   $("defSelect").innerHTML = definitions.map(d=>`<option value="${d.id}">${d.label} — ${d.authType}</option>`).join("");
   $("taskSelect").innerHTML = TASKS.map(t=>`<option>${t}</option>`).join("");
   let loaded=null; try{ const j=await (await fetch("/api/config")).json(); if(j.ok&&j.config) loaded=j.config; }catch{}
-  if(loaded){ state={providers:loaded.providers||[],tasks:loaded.tasks||{},policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false; }
+  if(loaded){ const usedIds=new Set(Object.values(loaded.tasks||{}).flat().map(e=>e.providerInstanceId)); state={providers:(loaded.providers||[]).filter(p=>p.definitionId==="opencode"||usedIds.has(p.instanceId||p.id)),tasks:loaded.tasks||{},policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false; }
   else for (const id of ["opencode"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
   render();
   try{ const r=await fetch("/api/opencode-auth"); connectedProviders=new Set((await r.json()).connected||[]); render(); }catch{}
