@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 const cacheFile = () => join(homedir(), ".cache", "opencode-multiprovider-orchestrator", "update-check.json");
 export const PACKAGE_NAME = "@60stech/opencode-multiprovider-orchestrator";
-export const CURRENT_VERSION = "0.1.16";
+export const CURRENT_VERSION = "0.1.17";
 let cache = null;
 export function compareVersions(a, b) {
   const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);

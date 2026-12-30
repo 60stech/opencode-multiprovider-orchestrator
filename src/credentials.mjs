@@ -62,7 +62,7 @@ export function parseOpenCodeAuthList(text) {
   const ids = new Set();
   for (const line of String(text || "").split(/\r?\n/)) {
     const m = line.trim().match(/^([a-z0-9][a-z0-9_-]*)\b/i);
-    if (m && !/^(no|authenticated|integrations|provider|name)$/i.test(m[1])) ids.add(m[1].toLowerCase());
+    if (m && !/^(no|authenticated|integrations|provider|name)$/i.test(m[1])) ids.add(m[1].toLowerCase()); if (/github\s*copilot/i.test(line)) ids.add("github-copilot"); if (/openrouter/i.test(line)) ids.add("openrouter");
   }
   return ids;
 }
