@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.23
+- Agent orchestrator OpenCode current-session: nessuna riga model invalida, usa modello sessione OpenCode.
+
 ## 0.1.22
 - Cooldown minimo 5 minuti provider/modello fallito, saltato nelle chiamate successive.
 
