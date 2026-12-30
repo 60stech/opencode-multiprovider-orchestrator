@@ -60,13 +60,13 @@ export async function discoverModels(instance, opts = {}) {
   if (opts.mock || def.discovery === "mock") {
     models = (MOCK_MODELS[def.id] || ["mock-model"]).map(id => ({ id, name: id, source: "mock" }));
     source = "mock (demo, not real account models)";
-  } else if (def.discovery === "opencode-cli") {
+  } else if (def.discovery === "opencode-session") { models=[{id:"current-session",name:"current-session (modello selezionato in OpenCode)",source:"opencode-session"}]; source="OpenCode sessione corrente"; } else if (def.discovery === "opencode-cli") {
     try {
       if (instance.accountLabel) await switchToAccount(instance);
       const cmd = opencodeExec(["models", def.opencodeProviderId]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
       models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = `opencode models ${def.opencodeProviderId}`;
     } catch (e) {
-      const connected = def.id === "github-copilot" ? await detectOpenCodeConnectedProviders().catch(() => new Set()) : new Set(); if (def.id === "github-copilot" && connected.has("github-copilot")) { models = [{ id: "auto", name: "auto (Github Copilot Free: modello scelto da GitHub)", source: "github-copilot-free-auto" }]; source = "Github Copilot connesso ma piano senza elenco modelli (Free): uso auto"; }
+      if (def.id === "github-copilot") { models = [{ id: "auto", name: "auto (Github Copilot Free: modello scelto da GitHub)", source: "github-copilot-free-auto" }]; source = "Github Copilot: discovery modelli non disponibile, uso auto (verifica /connect se non connesso)"; }
       else throw Object.assign(new Error(`OpenCode CLI discovery failed (${e.code || e.message}). Install OpenCode, /connect ${def.label}, then retry. No silent mock substitution.`), { status: e.code === "ENOENT" ? 503 : 502 });
     }
   } else if (def.discovery === "ollama-monthly-plan") {
