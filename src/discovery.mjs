@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { definitionById } from "./core.mjs";
+import { opencodeCommand } from "./opencode-command.mjs";
 const execFileP = promisify(execFile);
 
 export class ModelCache {
@@ -27,6 +28,7 @@ export function parseOllamaTags(json) {
 
 export const MOCK_MODELS = {
   "github-copilot": ["mock-sonnet", "mock-versatile", "mock-light"],
+  "muse-api": ["muse-spark-1.3", "muse-wonder-1.0"],
   "chatgpt": ["mock-gpt-strong", "mock-gpt-fast"],
   "claude-agent": ["opus", "sonnet", "haiku"],
   "ollama-cloud": ["mock-glm:cloud", "mock-deepseek:cloud", "mock-kimi:cloud"],
@@ -57,7 +59,7 @@ export async function discoverModels(instance, opts = {}) {
     source = "mock (demo, not real account models)";
   } else if (def.discovery === "opencode-cli") {
     try {
-      const { stdout } = await execFileP("opencode", ["models", def.opencodeProviderId], { timeout: 20000 });
+      const { stdout } = await execFileP(opencodeCommand(), ["models", def.opencodeProviderId], { timeout: 20000 });
       models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = `opencode models ${def.opencodeProviderId}`;
     } catch (e) {
       throw Object.assign(new Error(`OpenCode CLI discovery failed (${e.code || e.message}). Install OpenCode, /connect ${def.label}, then retry. No silent mock substitution.`), { status: e.code === "ENOENT" ? 503 : 502 });

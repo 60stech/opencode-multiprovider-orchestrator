@@ -8,7 +8,7 @@ export default Plugin.define({
   id: "60stech.multiprovider-orchestrator",
   async setup(ctx) {
     await ctx.storage.set("loaded", true);
-    await ctx.storage.set("version", "0.1.0");
+    await ctx.storage.set("version", "0.1.3");
     await ctx.command.transform((editor) => {
       editor.add({
         name: "mpo",

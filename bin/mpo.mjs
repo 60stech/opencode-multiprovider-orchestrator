@@ -9,6 +9,7 @@ import { PROVIDER_DEFINITIONS, definitionById, validateConfig, executeCascade } 
 import { discoverModels } from "../src/discovery.mjs";
 import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeConfigWithBackup, rollbackLatest, readConfig } from "../src/setup.mjs";
 import { startConfigServer } from "../src/server.mjs";
+import { opencodeCommand } from "../src/opencode-command.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -20,7 +21,7 @@ const mock = flag("mock");
 
 async function sh(file, a) { try { const { stdout } = await execFileP(file, a, { timeout: 15000 }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
 async function detect() {
-  const oc = await sh("opencode", ["--version"]);
+  const oc = await sh(opencodeCommand(), ["--version"]);
   const env = detectEnv();
   let ollama = { ok: false, models: [] };
   try { const d = await discoverModels({ instanceId: "ollama-1", definitionId: "ollama" }, { mock }); ollama = { ok: true, models: d.models, source: d.source }; } catch (e) { ollama = { ok: false, error: e.message }; }

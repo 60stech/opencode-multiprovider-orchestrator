@@ -2,6 +2,7 @@
 // The LLM "orchestrator agent" may propose/classify, but THIS runtime owns:
 // routing, cascade/fallback, budgets, state, verification gates and merge. No prompt/code in logs.
 import { executeCascade, CooldownStore, sanitizeEvent } from "./core.mjs";
+import { opencodeCommand } from "./opencode-command.mjs";
 
 export const TASK_CONTRACT = {
   input: { id: "string", request: "string (user/CLI)", kind: "feature|bug|research|docs|question|gis|auto", constraints: "string[]", filesHint: "string[]" },
@@ -122,7 +123,7 @@ export async function runOrchestration({ id = `task-${Date.now()}`, request, kin
 
 /** Real OpenCode execution adapter: builds argv only. Execution is opt-in by caller. */
 export function buildOpenCodeRunCommand({ definition, entry, agent, instruction }) {
-  return { bin: "opencode", args: ["run", "--model", `${definition.opencodeProviderId}/${entry.modelId}`, "--agent", agent, instruction],
+  return { bin: opencodeCommand(), args: ["run", "--model", `${definition.opencodeProviderId}/${entry.modelId}`, "--agent", agent, instruction],
     note: "Verify flags with `opencode run --help` on installed version; credentials stay in OpenCode auth/env." };
 }
 

@@ -6,8 +6,8 @@ Plugin per OpenCode V2: provider multipli, modelli dinamici, cascate per task e 
 
 ```powershell
 opencode plugin add @60stech/opencode-multiprovider-orchestrator
-opencode plugin list
 opencode reload
+opencode plugin list
 npx @60stech/opencode-multiprovider-orchestrator config
 ```
 
@@ -30,4 +30,4 @@ npx --yes github:60stech/opencode-multiprovider-orchestrator config
 - [README italiano](../README.md)
 - [English README](../README.en.md)
 
-Versione 0.1.0 beta: test mock/locali superati, plugin locale caricato in OpenCode V2 isolato; installazione npm/GitHub e account reali da verificare dopo pubblicazione/test Christian. Nessuna credenziale salvata.
+Versione 0.1.3 beta: test mock/locali superati, plugin locale caricato in OpenCode V2 isolato; pacchetto npm pubblicato, account reali da verificare dopo test Christian. Nessuna credenziale salvata.

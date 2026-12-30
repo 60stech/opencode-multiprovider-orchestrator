@@ -8,7 +8,7 @@ Rigenerazione: `python3 generate-guide-images.py`
 
 ### CLI 1 — Comando unico
 ![PowerShell con comando opencode plugin add @60stech/opencode-multiprovider-orchestrator e rilevamento OpenCode/Ollama locale](cli-01-comando-unico-setup.png)
-*Didascalia: Installa il plugin da OpenCode: `opencode plugin add @60stech/opencode-multiprovider-orchestrator`. Poi verifica con `opencode plugin list`, ricarica con `opencode reload` e configura con `mpo config` (scelta CLI/Web).*
+*Didascalia: Installa il plugin da OpenCode: `opencode plugin add @60stech/opencode-multiprovider-orchestrator`. Poi ricarica con `opencode reload`, poi verifica con `opencode plugin list` e configura con `mpo config` (scelta CLI/Web).*
 
 ### CLI 2 — Scelta provider
 ![Wizard CLI con selezione multipla Copilot Pro, Ollama Pro piano mensile signin locale, Ollama locale, ChatGPT, Claude Code e OpenRouter](cli-02-scelta-provider.png)
