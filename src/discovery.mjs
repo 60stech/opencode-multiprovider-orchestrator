@@ -1,12 +1,20 @@
 // Dynamic model discovery adapters. Credentials are read only from server-side env by NAME; never stored/logged.
 import { execFile } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { definitionById } from "./core.mjs";
 import { switchToAccount } from "./accounts.mjs";
 import { opencodeExec } from "./opencode-command.mjs";
-import { enrichModels, loadPricingCatalog } from "./pricing.mjs";
+import { addQuality, enrichModels, loadBenchmarks, loadPricingCatalog } from "./pricing.mjs";
 import { detectOpenCodeConnectedProviders } from "./credentials.mjs";
 const execFileP = promisify(execFile);
+const BENCHMARK_FILE = join(homedir(), ".cache", "opencode-multiprovider-orchestrator", "benchmarks.json");
+export const benchmarkStore = {
+  read: () => JSON.parse(readFileSync(BENCHMARK_FILE, "utf8")),
+  write: (data) => { mkdirSync(dirname(BENCHMARK_FILE), { recursive: true }); writeFileSync(BENCHMARK_FILE, JSON.stringify(data)); },
+};
 
 export class ModelCache {
   constructor(ttlMs = 5 * 60 * 1000) { this.ttlMs = ttlMs; this.map = new Map(); }
@@ -60,7 +68,14 @@ export async function discoverModels(instance, opts = {}) {
   if (opts.mock || def.discovery === "mock") {
     models = (MOCK_MODELS[def.id] || ["mock-model"]).map(id => ({ id, name: id, source: "mock" }));
     source = "mock (demo, not real account models)";
-  } else if (def.discovery === "opencode-session") { models=[{id:"current-session",name:"current-session (modello selezionato in OpenCode)",source:"opencode-session"}]; source="OpenCode sessione corrente"; } else if (def.discovery === "opencode-cli") {
+  } else if (def.discovery === "opencode-session") { 
+    models = [{ id: "current-session", name: "current-session (modello selezionato in OpenCode)", source: "opencode-session" }]; source = "OpenCode sessione corrente";
+    // OpenCode's own models are optional here: without the CLI the session model still works.
+    try {
+      const cmd = opencodeExec(["models"]); const { stdout } = await (opts.execImpl || execFileP)(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
+      models.push(...parseOpenCodeModels(stdout, def.opencodeProviderId)); source = "OpenCode sessione corrente + opencode models";
+    } catch { source += " (modelli OpenCode non elencabili ora)"; }
+  } else if (def.discovery === "opencode-cli") {
     try {
       if (instance.accountLabel) await switchToAccount(instance);
       const cmd = opencodeExec(["models"]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
@@ -90,8 +105,9 @@ export async function discoverModels(instance, opts = {}) {
     models = parseOpenAICompatibleModels(await fetchJson(`${base}/models`, { envVar: instance.envVar || def.envVar }));
     source = `${base}/models`;
   }
-  const catalog = opts.mock || opts.pricing === false ? null : await loadPricingCatalog({ fetchImpl: opts.pricingFetch });
-  models = enrichModels(def, models, catalog).sort((a,b)=>a.id.localeCompare(b.id));
-  const result = { ok: true, providerInstanceId: instance.instanceId, definitionId: def.id, source, models, pricingSource: catalog ? "Models.dev + prezzi noti provider" : "prezzi noti provider / n/d" };
+  const offline = opts.mock || opts.pricing === false;
+  const [catalog, benchmarks] = offline ? [null, null] : await Promise.all([loadPricingCatalog({ fetchImpl: opts.pricingFetch }), loadBenchmarks({ fetchImpl: opts.pricingFetch, store: opts.pricingFetch ? null : benchmarkStore })]);
+  models = addQuality(enrichModels(def, models, catalog), benchmarks).sort((a,b)=>a.id.localeCompare(b.id));
+  const result = { ok: true, providerInstanceId: instance.instanceId, definitionId: def.id, source, models, pricingSource: catalog ? "Models.dev + prezzi noti provider" : "prezzi noti provider / n/d", benchmarksReadAt: benchmarks?.readAt ?? null };
   return opts.cache ? opts.cache.set(cacheKey, result) : { ...result, fetchedAt: Date.now(), fetchedAtIso: new Date().toISOString() };
 }

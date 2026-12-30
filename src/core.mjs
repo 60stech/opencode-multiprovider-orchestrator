@@ -1,7 +1,7 @@
 // MultiProvider Orchestrator by 60s Tech — core (no credentials, no prompt/code logging)
 
 export const PROVIDER_DEFINITIONS = [
-  { id: "opencode", label: "OpenCode (modello sessione corrente)", authType: "opencode-session", opencodeProviderId: "opencode", discovery: "opencode-session", plan: "default OpenCode", note: "Orchestratore di default: usa modello corrente selezionato in OpenCode. Fallback finale sempre OpenCode." },
+  { id: "opencode", label: "OpenCode (sessione corrente o modelli OpenCode)", authType: "opencode-session", opencodeProviderId: "opencode", discovery: "opencode-session", plan: "default OpenCode", note: "current-session = modello selezionato in OpenCode; oppure un modello OpenCode fisso. Fallback finale sempre current-session." },
   { id: "github-copilot", label: "Github Copilot (Free/Pro/Pro+/Max/Business)", authType: "oauth-subscription", opencodeProviderId: "github-copilot", discovery: "opencode-cli", plan: "Copilot Free/Pro/Pro+/Max/Business", note: "Device OAuth in OpenCode /connect. Models depend on account/plan/policy." },
   { id: "muse-api", label: "Muse API (Meta Model API)", authType: "api-key", opencodeProviderId: "meta", discovery: "openai-compatible", baseURL: "https://api.meta.ai/v1", envVar: "MODEL_API_KEY", plan: "Meta Model API pay-as-you-go/preview", note: "Muse Spark/Wonder via Meta Model API. Separate from Muse app credits and from Muse; requires MODEL_API_KEY from dev.meta.ai." },
   { id: "chatgpt", label: "ChatGPT Plus/Pro", authType: "oauth-subscription", opencodeProviderId: "openai", discovery: "opencode-cli", plan: "ChatGPT Plus/Pro", note: "OpenCode: connect OpenAI, choose Sign in with ChatGPT. Usage counts against plan." },
@@ -23,6 +23,45 @@ export const PROVIDER_DEFINITIONS = [
 ];
 
 export const TASK_TYPES = ["orchestration","planning","implementation","debugging","review","research","testing","documentation"];
+/** Tasks that share one cascade and one agent. The id is the task whose cascade the group uses. */
+export const TASK_GROUPS = [
+  { id: "orchestration", label: "Coordinamento", about: "capire e delegare", tasks: ["orchestration"] },
+  { id: "research", label: "Analisi", about: "ricerca e piani", tasks: ["research", "planning"] },
+  { id: "implementation", label: "Sviluppo", about: "codice, errori, test, documentazione", tasks: ["implementation", "debugging", "testing", "documentation"] },
+  { id: "review", label: "Revisione", about: "controllo indipendente", tasks: ["review"] },
+];
+const TASK_NAMES = { planning: "Piani", debugging: "Errori", testing: "Test", documentation: "Documentazione" };
+export const groupOf = (task) => TASK_GROUPS.find((g) => g.tasks.includes(task)) || null;
+export const taskLabel = (task) => TASK_NAMES[task] || TASK_GROUPS.find((g) => g.id === task)?.label || task;
+const chainKey = (cascade) => (cascade || []).filter((e) => !e.automaticFinalFallback).map((e) => `${e.providerInstanceId}/${e.modelId}`).join(" > ");
+/** A task has its own agent only when its cascade differs from the one of its group. */
+export function isCustomTask(config, task) {
+  const group = groupOf(task), own = config?.tasks?.[task];
+  return !!group && group.id !== task && !!own?.length && chainKey(own) !== chainKey(config.tasks[group.id]);
+}
+export function cascadeFor(config, task) {
+  const own = config?.tasks?.[task];
+  return own?.length ? own : config?.tasks?.[groupOf(task)?.id] || [];
+}
+/** Drops tasks that repeat their group's cascade; `conflicts` lists the groups whose tasks still differ. */
+export function unifyTasks(tasks) {
+  const next = { ...tasks }, conflicts = [];
+  for (const group of TASK_GROUPS) {
+    const present = group.tasks.filter((t) => next[t]?.length);
+    if (!present.length) continue;
+    if (!next[group.id]?.length) next[group.id] = next[present[0]];
+    const options = new Map();
+    for (const task of group.tasks) {
+      if (!next[task]?.length) { delete next[task]; continue; }
+      const key = chainKey(next[task]);
+      if (!options.has(key)) options.set(key, { tasks: [], cascade: next[task] });
+      options.get(key).tasks.push(task);
+      if (task !== group.id && key === chainKey(next[group.id])) delete next[task];
+    }
+    if (options.size > 1) conflicts.push({ group: group.id, options: [...options.values()] });
+  }
+  return { tasks: next, conflicts };
+}
 
 const FORBIDDEN_KEYS = /^(api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|secret|password|authorization|cookie)$/i;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
@@ -43,44 +82,53 @@ export function findCredentialFields(value, path = "$", hits = []) {
 export function validateConfig(config) {
   const errors = [], warnings = [];
   if (!config || typeof config !== "object") return { ok: false, errors: ["config must be an object"], warnings };
-  if (config.version !== 1) errors.push("version must be 1");
+  if (config.version !== 1) errors.push("Versione della configurazione non supportata (deve essere 1)");
   const creds = findCredentialFields(config);
-  if (creds.length) errors.push(`credential fields forbidden in config: ${creds.join(", ")}`);
+  if (creds.length) errors.push(`La configurazione non può contenere credenziali: ${creds.join(", ")}`);
   const providers = Array.isArray(config.providers) ? config.providers : [];
-  if (!providers.length) errors.push("configure at least one provider");
+  if (!providers.length) errors.push("Aggiungi almeno un provider");
   const ids = new Set();
   for (const p of providers) {
-    if (!p.instanceId || ids.has(p.instanceId)) errors.push(`provider instanceId missing/duplicate: ${p.instanceId}`);
+    if (!p.instanceId || ids.has(p.instanceId)) errors.push(`Provider senza identificativo o duplicato: ${p.instanceId}`);
     ids.add(p.instanceId);
-    if (!definitionById(p.definitionId)) errors.push(`unknown provider definition: ${p.definitionId}`);
-    if (p.accountLabel != null && (typeof p.accountLabel !== "string" || !p.accountLabel.trim() || p.accountLabel.length > 80)) errors.push(`accountLabel must be a short label: ${p.instanceId}`);
-    if (p.envVar && !ENV_NAME.test(p.envVar)) errors.push(`envVar must be a NAME only, not a value: ${p.instanceId}`);
-    if (p.baseURL && !/^https?:\/\//.test(p.baseURL)) errors.push(`baseURL must be http(s): ${p.instanceId}`);
+    if (!definitionById(p.definitionId)) errors.push(`Tipo di provider sconosciuto: ${p.definitionId}`);
+    if (p.accountLabel != null && (typeof p.accountLabel !== "string" || !p.accountLabel.trim() || p.accountLabel.length > 80)) errors.push(`Etichetta account vuota o troppo lunga: ${p.instanceId}`);
+    if (p.envVar && !ENV_NAME.test(p.envVar)) errors.push(`Per la API key indica solo il NOME della variabile, non il valore: ${p.instanceId}`);
+    if (p.baseURL && !/^https?:\/\//.test(p.baseURL)) errors.push(`L'indirizzo deve iniziare con http:// o https://: ${p.instanceId}`);
     if (p.definitionId === "ollama-cloud") {
-      if (p.plan && !["pro","max","team"].includes(p.plan)) errors.push(`ollama plan must be pro|max|team: ${p.instanceId}`);
-      if (p.accessMethod && !["local-signin","api-key"].includes(p.accessMethod)) errors.push(`ollama accessMethod must be local-signin|api-key: ${p.instanceId}`);
-      if ((p.accessMethod || "local-signin") === "local-signin" && p.envVar) errors.push(`ollama local-signin must not configure an API key envVar: ${p.instanceId}`);
+      if (p.plan && !["pro","max","team"].includes(p.plan)) errors.push(`Il piano Ollama deve essere pro, max o team: ${p.instanceId}`);
+      if (p.accessMethod && !["local-signin","api-key"].includes(p.accessMethod)) errors.push(`Il metodo di accesso Ollama deve essere local-signin o api-key: ${p.instanceId}`);
+      if ((p.accessMethod || "local-signin") === "local-signin" && p.envVar) errors.push(`Con ollama signin locale non va indicata una API key: ${p.instanceId}`);
     }
   }
   const tasks = config.tasks || {};
   for (const [task, cascade] of Object.entries(tasks)) {
-    if (!Array.isArray(cascade) || !cascade.length) { errors.push(`task ${task}: cascade empty`); continue; }
+    if (!Array.isArray(cascade) || !cascade.length) { errors.push(`${taskLabel(task)}: nessun modello, aggiungi almeno una riga`); continue; }
     cascade.forEach((e, i) => {
-      if (!ids.has(e.providerInstanceId)) errors.push(`task ${task}[${i}]: unknown providerInstanceId ${e.providerInstanceId}`);
-      if (!e.modelId) errors.push(`task ${task}[${i}]: modelId required (choose from dynamic dropdown)`);
-      if (e.maxAttempts != null && (!Number.isInteger(e.maxAttempts) || e.maxAttempts < 1 || e.maxAttempts > 5)) errors.push(`task ${task}[${i}]: maxAttempts 1..5`);
-      if (e.budgetUsd != null && e.budgetUsd < 0) errors.push(`task ${task}[${i}]: budgetUsd >= 0`);
+      if (!ids.has(e.providerInstanceId)) errors.push(`${taskLabel(task)}, riga ${i + 1}: provider inesistente ${e.providerInstanceId}`);
+      if (!e.modelId) errors.push(`${taskLabel(task)}, riga ${i + 1}: scegli un modello`);
+      if (e.maxAttempts != null && (!Number.isInteger(e.maxAttempts) || e.maxAttempts < 1 || e.maxAttempts > 5)) errors.push(`${taskLabel(task)}, riga ${i + 1}: i tentativi devono essere da 1 a 5`);
+      if (e.budgetUsd != null && e.budgetUsd < 0) errors.push(`${taskLabel(task)}, riga ${i + 1}: il budget non può essere negativo`);
     });
   }
   if (config.policy?.reviewerDifferentFromCoder) {
     const coder = tasks.implementation?.[0]?.providerInstanceId;
     const review = tasks.review || [];
     if (coder && review.length && review.every(e => e.providerInstanceId === coder))
-      errors.push("reviewer must differ from coder provider (all review entries use coder provider)");
+      errors.push("Il reviewer deve usare un provider diverso dal coder: in Revisione tutte le righe usano lo stesso provider della prima riga di Sviluppo");
     if (coder && review[0]?.providerInstanceId === coder)
-      warnings.push("review primary uses same provider as coder primary; fallback differs");
+      warnings.push("Reviewer e coder usano lo stesso provider al primo posto: per una revisione indipendente cambia la prima riga di Revisione");
   }
-  if (config.policy?.maxFallbacks != null && config.policy.maxFallbacks > 5) warnings.push("maxFallbacks > 5 risks loops/cost");
+  const usage = config.policy?.usageThresholds;
+  if (usage != null) {
+    const { warn = 70, high = 90 } = usage;
+    if (![warn, high].every(Number.isFinite) || warn <= 0 || warn >= high || high > 100) errors.push("Soglie dei crediti non valide: servono due numeri crescenti tra 1 e 100 (warn, high)");
+  }
+  const wanted = config.policy?.modelsPerTask;
+  if (wanted != null && (!Number.isInteger(wanted) || wanted < 1 || wanted > 10)) errors.push("I modelli da suggerire devono essere da 1 a 10");
+  const weight = config.policy?.qualityWeight;
+  if (weight != null && (!Number.isFinite(weight) || weight < 0 || weight > 100)) errors.push("Il peso della qualità deve essere da 0 a 100");
+  if (config.policy?.maxFallbacks != null && config.policy.maxFallbacks > 5) warnings.push("Più di 5 fallback possono aumentare costi e tempi");
   return { ok: errors.length === 0, errors, warnings };
 }
 
@@ -155,7 +203,7 @@ export async function executeCascade({ task, cascade, runner, policy = {}, coold
 }
 
 export function resolveCascade(config, task, { cooldown = new CooldownStore(), now = Date.now(), spentUsd = 0 } = {}) {
-  const cascade = config.tasks?.[task] || [];
+  const cascade = cascadeFor(config, task);
   const maxEntries = 1 + (config.policy?.maxFallbacks ?? 2);
   return cascade.slice(0, maxEntries).map(entry => ({
     ...entry,
@@ -164,17 +212,35 @@ export function resolveCascade(config, task, { cooldown = new CooldownStore(), n
   }));
 }
 
-const AGENTS = [
-  ["orchestrator", "primary", "orchestration", "Classifica il task, delega ai subagenti secondo le cascate, controlla budget/fallback, sintetizza. Se un subagente/modello fallisce per quota, credito, indisponibilità o timeout: non fermarti, riprova subito con il fallback successivo della cascata; ultimo fallback sempre agente fallback-opencode con modello sessione OpenCode. Non modificare file direttamente.", [["edit","*","deny"],["shell","*","ask"]]],
-  ["planner", "subagent", "planning", "Piano, alternative, rischi. Sola lettura.", [["edit","*","deny"],["shell","*","deny"]]],
-  ["coder", "subagent", "implementation", "Implementazione minima, diff piccolo, test mirati. Se limite/quota: fermati e riporta, l'orchestratore passa al fallback.", [["edit","*","allow"],["shell","*","ask"]]],
-  ["debugger", "subagent", "debugging", "Riproduci, causa radice, fix minimo, test di regressione.", [["edit","*","allow"],["shell","*","ask"]]],
-  ["reviewer", "subagent", "review", "Review indipendente: correttezza, sicurezza, regressioni. Sola lettura, findings per severità con file/linea.", [["edit","*","deny"],["shell","*","deny"]]],
-  ["researcher", "subagent", "research", "Documentazione e fonti ufficiali, versioni verificate. Niente modifiche.", [["edit","*","deny"],["shell","*","deny"]]],
-  ["tester", "subagent", "testing", "Esegui test mirati e regressione, riporta esiti esatti. Niente modifiche salvo richiesta.", [["edit","*","deny"],["shell","*","ask"]]],
-  ["fallback-opencode", "subagent", "orchestration", "Fallback finale OpenCode: esegui il task con modello sessione corrente quando provider precedenti falliscono.", [["edit","*","ask"],["shell","*","ask"]]],
-  ["docs", "subagent", "documentation", "README/guide/changelog. Modifica solo documentazione.", [["edit","*.md","allow"],["shell","*","deny"]]],
+// The last matching rule wins. OpenCode's own agents would ignore the configured models,
+// so only MPO agents are allowed; short readings do not need a subagent and its context.
+const orchestratorPermissions = (names) => [
+  ...["edit", "shell", "webfetch", "websearch", "subagent"].map((action) => [action, "*", "deny"]),
+  ...names.map((name) => ["subagent", name, "allow"]),
 ];
+const READ_ONLY = [["edit","*","deny"],["shell","*","deny"]];
+// name, mode, task, when to use it, instructions, permissions
+const AGENTS = [
+  ["orchestrator", "primary", "orchestration", "coordina gli agenti MPO", "", []],
+  ["researcher", "subagent", "research", "cercare e leggere file, codice e documentazione", "Cerca e legge file e codice del progetto, documentazione e fonti ufficiali, versioni verificate. Niente modifiche.", READ_ONLY],
+  ["planner", "subagent", "planning", "piani e alternative", "Piano, alternative, rischi. Sola lettura.", READ_ONLY],
+  ["coder", "subagent", "implementation", "scrivere o modificare codice", "Implementazione minima, diff piccolo, test mirati.", [["edit","*","allow"],["shell","*","ask"]]],
+  ["debugger", "subagent", "debugging", "trovare e correggere errori", "Riproduci, causa radice, fix minimo, test di regressione.", [["edit","*","allow"],["shell","*","ask"]]],
+  ["tester", "subagent", "testing", "eseguire test", "Esegui test mirati e regressione, riporta esiti esatti. Non modificare il codice se non è richiesto.", [["edit","*","deny"],["shell","*","ask"]]],
+  ["docs", "subagent", "documentation", "scrivere documentazione", "README/guide/changelog. Modifica solo documentazione.", [["edit","*.md","allow"],["shell","*","deny"]]],
+  ["reviewer", "subagent", "review", "revisione indipendente", "Review indipendente: correttezza, sicurezza, regressioni. Sola lettura, findings per severità con file/linea.", READ_ONLY],
+  ["fallback-opencode", "subagent", "orchestration", "solo se gli altri agenti falliscono", "Fallback finale OpenCode: esegui il task con modello sessione corrente quando provider precedenti falliscono.", [["edit","*","ask"],["shell","*","ask"]]],
+];
+const ORCHESTRATOR_PROMPT = (delegations) => `Capisci la richiesta, delega ai subagenti, controlla budget e risultati, sintetizza. Per una lettura semplice (pochi file già noti o una sola ricerca) fai da solo con read, glob e grep: delegare costa un contesto nuovo. Tutto il resto va delegato: ogni agente usa il modello scelto dall'utente per quel lavoro. Deleghe:
+${delegations}
+Affida un lavoro intero a un solo agente (per esempio codice, test e correzioni insieme) invece di dividerlo, e passagli file, vincoli e risultati già noti. Usa solo questi agenti, mai explore o general. Il passaggio al modello successivo è automatico: se un subagente fallisce comunque, affida il compito una sola volta a fallback-opencode, poi riferisci l'errore. Non modificare file direttamente.`;
+/** The agent that does a task: its own when customised, otherwise the one of its group. */
+export function agentFor(config, task) {
+  const wanted = isCustomTask(config, task) ? task : groupOf(task)?.id;
+  return AGENTS.find(([, , t]) => t === wanted)?.[0] ?? null;
+}
+/** Agent name -> task type it is configured by. */
+export const AGENT_TASK = Object.fromEntries(AGENTS.map(([name, , task]) => [name, task]));
 
 export const AGENT_MARKER = "MultiProvider Orchestrator by 60s Tech";
 export function isSessionModel(entry) { return entry?.modelId === "current-session"; }
@@ -190,20 +256,30 @@ export function modelRefFor(config, entry) {
 }
 /** Primary model of the cascade; null = the agent uses the OpenCode session model. */
 export function resolveTaskModel(config, task) {
-  for (const entry of config?.tasks?.[task] || []) { if (isSessionModel(entry)) return null; const ref = modelRefFor(config, entry); if (ref) return ref; }
+  for (const entry of cascadeFor(config, task)) { if (isSessionModel(entry)) return null; const ref = modelRefFor(config, entry); if (ref) return ref; }
   return null;
 }
 
 /** Single source for both the agent files and the agents the plugin registers at runtime. */
 export function buildAgentDefinitions(config) {
-  return AGENTS.map(([name, mode, task, prompt, perms]) => {
-    const cascadeNote = (config?.tasks?.[task] || []).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
+  const active = AGENTS.filter(([, , task]) => groupOf(task).id === task || isCustomTask(config, task));
+  const helpers = active.filter(([, mode]) => mode === "subagent");
+  // Work of the group that has no agent of its own.
+  const sharedBy = ([name, , task]) => name === "fallback-opencode" ? [] : AGENTS.filter(([, , t]) => t !== task && groupOf(t).id === task && !isCustomTask(config, t));
+  const useOf = (agent) => [agent[3], ...sharedBy(agent).map((a) => a[3])].join(", ");
+  return active.map((agent) => {
+    const [name, mode, task, , prompt, perms] = agent, use = useOf(agent);
+    const text = name === "orchestrator"
+      ? ORCHESTRATOR_PROMPT(helpers.map((a) => `- ${a[0]}: ${useOf(a)}`).join("\n"))
+      : [prompt, ...sharedBy(agent).map((a) => `Se il compito è ${a[3]}: ${a[4]}`)].join("\n");
+    const rules = name === "orchestrator" ? orchestratorPermissions(helpers.map(([n]) => n)) : perms;
+    const cascadeNote = cascadeFor(config, task).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
     return {
-      name, mode, task, description: `${name} — ${AGENT_MARKER} (${task})`,
+      name, mode, task, description: `${name} — ${use} — ${AGENT_MARKER} (${task})`,
       // fallback-opencode is the way out when configured models fail: never pin it to one of them.
       model: name === "fallback-opencode" ? null : resolveTaskModel(config, task),
-      permissions: perms.map(([action, resource, effect]) => ({ action, resource, effect })),
-      system: `${prompt}\n\nCascata configurata per ${task} (fallback gestito da MultiProvider Orchestrator, non dal prompt):\n${cascadeNote || "(nessuna: configura nella UI)"}`,
+      permissions: rules.map(([action, resource, effect]) => ({ action, resource, effect })),
+      system: `${text}\n\nCascata configurata per ${task} (fallback gestito da MultiProvider Orchestrator, non dal prompt):\n${cascadeNote || "(nessuna: configura nella UI)"}`,
     };
   });
 }
@@ -215,6 +291,6 @@ export function generateAgentPack(config) {
     files[`.opencode/agents/${a.name}.md`] =
 `---\ndescription: ${a.description}\nmode: ${a.mode}\n${modelLine}permissions:\n${a.permissions.map(p => `  - action: ${p.action}\n    resource: "${p.resource}"\n    effect: ${p.effect}`).join("\n")}\n---\n\n${a.system}\n`;
   }
-  files["opencode.jsonc"] = JSON.stringify({ $schema: "https://opencode.ai/config.json", default_agent: "orchestrator", experimental: { subagent_depth: 1 } }, null, 2) + "\n";
+  files["opencode.jsonc"] = JSON.stringify({ $schema: "https://opencode.ai/config.json", experimental: { subagent_depth: 1 } }, null, 2) + "\n";
   return files;
 }

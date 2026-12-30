@@ -1,5 +1,5 @@
 ---
-description: reviewer — MultiProvider Orchestrator by 60s Tech (review)
+description: reviewer — revisione indipendente — MultiProvider Orchestrator by 60s Tech (review)
 mode: subagent
 model: ollama/mock-kimi:cloud
 permissions:

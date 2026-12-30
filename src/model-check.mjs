@@ -2,8 +2,8 @@
 //  - recognized: the model is listed by `opencode models` (free)
 //  - test: a minimal real prompt through `opencode run` (uses a few tokens, on request only)
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { classifyError, isSessionModel, modelRefFor } from "./core.mjs";
 import { opencodeExec } from "./opencode-command.mjs";
@@ -78,20 +78,22 @@ export function parseRunOutput({ stdout = "", ok = false, timedOut = false } = {
   return { ok: false, status: "error", kind: "unknown", message: "nessuna risposta dal modello", detail: "" };
 }
 
+// The OpenCode service remembers every folder it was used in and `opencode reload`
+// fails if one is gone: use one fixed, empty folder and never delete it.
+const testDirectory = () => join(homedir(), ".cache", "opencode-multiprovider-orchestrator", "model-test");
+
 /** Real call. `--agent build` keeps this plugin from replacing the model under test. */
-export async function testModel(config, entry, { mock = false, run = runOpenCode, switchAccount = switchToAccount } = {}) {
+export async function testModel(config, entry, { mock = false, run = runOpenCode, switchAccount = switchToAccount, cwd = testDirectory() } = {}) {
   if (isSessionModel(entry)) return { ok: false, status: "session", message: SESSION_WARNING };
   if (mock) return { ok: true, status: "mock", message: "demo, nessuna chiamata reale" };
   const model = modelRefFor(config, entry);
   const ref = model && `${model.providerID}/${model.id}`;
   if (!ref || !SAFE_REF.test(ref)) return { ok: false, status: "error", kind: "model_unavailable", message: "identificativo modello non valido", detail: "" };
-  const cwd = mkdtempSync(join(tmpdir(), "mpo-model-test-"));
-  try {
-    const provider = config.providers.find(p => p.instanceId === entry.providerInstanceId);
-    try { await switchAccount(provider); }
-    catch { return { ok: false, status: "error", kind: "auth_or_entitlement", message: `account "${provider.accountLabel}" non attivabile in OpenCode`, detail: "" }; }
-    return { ref, ...parseRunOutput(await run(["run", "--model", ref, "--agent", "build", "--archived", "--format", "json", "Rispondi solo: OK"], { timeoutMs: 60000, cwd })) };
-  } finally { try { rmSync(cwd, { recursive: true, force: true }); } catch { /* temp folder still locked: the OS cleans it */ } }
+  mkdirSync(cwd, { recursive: true });
+  const provider = config.providers.find(p => p.instanceId === entry.providerInstanceId);
+  try { await switchAccount(provider); }
+  catch { return { ok: false, status: "error", kind: "auth_or_entitlement", message: `account "${provider.accountLabel}" non attivabile in OpenCode`, detail: "" }; }
+  return { ref, ...parseRunOutput(await run(["run", "--model", ref, "--agent", "build", "--archived", "--format", "json", "Rispondi solo: OK"], { timeoutMs: 60000, cwd })) };
 }
 
 const MARKS = { verified: "✓", recognized: "✓", session: "⚠", unknown: "·", mock: "·", unrecognized: "✗", error: "✗" };

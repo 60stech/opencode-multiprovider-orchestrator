@@ -1,8 +1,14 @@
 import { Plugin } from "@opencode/plugin";
 import { checkForUpdate, updateMessage, CURRENT_VERSION } from "./update-check.mjs";
-import { ensureAgentPack } from "./agent-pack-install.mjs";
-import { AGENT_MARKER, buildAgentDefinitions } from "./core.mjs";
+import { ensureAgentPack, retireAgentFiles } from "./agent-pack-install.mjs";
+import { AGENT_MARKER, buildAgentDefinitions, modelRefFor } from "./core.mjs";
 import { locateConfig } from "./config-locate.mjs";
+import { createAdvisor } from "./advice.mjs";
+import { benchmarkStore } from "./discovery.mjs";
+import { loadBenchmarks } from "./pricing.mjs";
+import { createFallback, readFallbacks } from "./fallback.mjs";
+import { runMpoCommand } from "./mpo-command.mjs";
+import { createUsageReader, DEFAULT_THRESHOLDS, UsageRpc } from "./usage.mjs";
 
 const log = (message, error) => console.error(`[MultiProvider Orchestrator] ${message}${error ? `: ${error?.message || error}` : ""}`);
 
@@ -14,47 +20,49 @@ export function applyAgents(editor, definitions, scope) {
     // The global config must not alter agents that belong to the project.
     if (!managed && scope === "global") continue;
     editor.update(def.name, (agent) => {
-      if (!existing) {
+      if (managed) {
         agent.description = def.description;
         agent.mode = def.mode;
+        agent.system = def.system;
         agent.permissions.push(...def.permissions);
       }
-      if (managed) agent.system = def.system;
       // Our own agent files may be older than the config: clear a model it no longer sets.
       if (def.model) agent.model = { ...def.model };
       else if (managed) delete agent.model;
     });
   }
-  editor.default("orchestrator");
 }
 
-/** Keeps the orchestrator on its configured model. Subagents and other agents are left alone. */
-export async function governOrchestratorModel(session, sessionID, model) {
-  const info = await session.get({ sessionID });
-  if (info.parentID || (info.agent && info.agent !== "orchestrator")) return false;
-  if (info.model?.providerID === model.providerID && info.model?.id === model.id) return false;
-  await session.switchModel({ sessionID, model: { ...model } });
-  return true;
-}
-
-async function setupRouting(ctx) {
+async function setupRouting(ctx, onSwitch) {
   const found = locateConfig(ctx.location ?? { directory: process.cwd() });
-  if (!found) return;
-  if (!found.config) return log(`Configurazione non leggibile (${found.file})`, found.error);
+  if (!found) return null;
+  if (!found.config) { log(`Configurazione non leggibile (${found.file})`, found.error); return null; }
   if (found.scope === "project") {
     try {
       const r = ensureAgentPack(found.directory);
       if (r.installed.length) log("Agent-pack installato/aggiornato nel progetto: " + r.installed.join(", "));
     } catch (e) { log("Agent-pack non installato", e); }
+  } else {
+    try {
+      const { moved, backupDir } = retireAgentFiles(found.directory);
+      if (moved.length) log(`Vecchi file degli agenti spostati in ${backupDir}: ${moved.join(", ")}`);
+    } catch (e) { log("Vecchi file degli agenti non spostati", e); }
   }
   const definitions = buildAgentDefinitions(found.config);
   await ctx.agent.transform((editor) => applyAgents(editor, definitions, found.scope));
+  // Every model the user put in a cascade: the ones worth comparing.
+  const candidates = Object.values(found.config.tasks || {}).flat().map((entry) => modelRefFor(found.config, entry)).filter(Boolean);
+  const thresholds = { ...DEFAULT_THRESHOLDS, ...found.config.policy?.usageThresholds };
   const model = definitions.find((d) => d.name === "orchestrator")?.model;
-  if (!model) return log("Orchestrator senza modello configurato: usa il modello selezionato in OpenCode");
+  if (!model) log("Orchestrator senza modello configurato: usa il modello selezionato in OpenCode");
+  const fallback = createFallback({ ctx, config: found.config, definitions, onSwitch });
   await ctx.session.hook("prompt", async (event) => {
-    try { await governOrchestratorModel(ctx.session, event.sessionID, model); }
-    catch (e) { log("Modello orchestrator non applicato", e); }
+    try { await fallback.onPrompt(event.sessionID); } catch (e) { log("Modello configurato non applicato", e); }
   });
+  await ctx.session.hook("retry", async (event) => {
+    try { await fallback.onRetry(event); } catch (e) { log("Fallback non riuscito", e); }
+  });
+  return { model, thresholds, candidates, file: found.file, config: found.config };
 }
 
 // Server entrypoint for OpenCode V2.
@@ -66,28 +74,54 @@ export default Plugin.define({
   async setup(ctx) {
     await ctx.storage.set("loaded", true);
     await ctx.storage.set("version", CURRENT_VERSION);
-    try { await setupRouting(ctx); } catch (e) { log("Configurazione agenti non applicata", e); }
+    const ac = new AbortController();
+    let routing = null, rpc = null;
+    const onSwitch = async (item) => {
+      log(`${item.agent}: ${item.from} -> ${item.to} (${item.reason})`);
+      await rpc?.events.emit("fallback", item);
+    };
+    try { routing = await setupRouting(ctx, onSwitch); } catch (e) { log("Configurazione agenti non applicata", e); }
+    const advisor = routing && createAdvisor({
+      storage: ctx.storage, file: routing.file, config: routing.config,
+      listModels: async () => (await ctx.model.list()).data, loadScores: () => loadBenchmarks({ store: benchmarkStore }),
+      onAdvice: () => rpc?.events.emit("advice", {}),
+    });
+    const lookForAdvice = () => advisor?.check().catch((e) => { if (!ac.signal.aborted) log("Controllo giornaliero dei modelli non riuscito", e); });
+    // Sessions may stay open for days: the check itself runs once every 24 hours.
+    const adviceTimer = setInterval(lookForAdvice, 3600e3);
+    adviceTimer.unref?.();
     try {
-      const ac = new AbortController();
       (async () => {
         for await (const event of ctx.event.subscribe({ types: ["session.created"], signal: ac.signal })) {
+          lookForAdvice();
           const u = await checkForUpdate();
           if (u.updateAvailable) {
             await ctx.storage.set("updateAvailable", u.latest);
             console.error("[MultiProvider Orchestrator] " + updateMessage(u));
           }
         }
-      })().catch((e) => log("Controllo aggiornamenti interrotto", e));
+      })().catch((e) => { if (!ac.signal.aborted) log("Controllo aggiornamenti interrotto", e); });
     } catch (e) { log("Controllo aggiornamenti non avviato", e); }
+    try {
+      const readUsage = createUsageReader({ integration: ctx.integration });
+      rpc = await ctx.rpc.register(UsageRpc, {
+        advice: async (input) => { if (input?.seen) await advisor?.seen(input.seen); return await advisor?.pending() ?? { id: "", items: [] }; },
+        fallbacks: async (input) => ({ items: await readFallbacks(ctx.storage, input?.sessionIDs ?? []) }),
+        usage: async (input) => ({ ...await readUsage({ force: input?.force === true }), thresholds: routing?.thresholds ?? DEFAULT_THRESHOLDS }),
+      });
+    } catch (e) { log("Limiti dei provider non disponibili", e); }
+    lookForAdvice();
     await ctx.command.transform((editor) => {
       editor.add({
         name: "mpo",
-        description: "MultiProvider Orchestrator: configure providers/cascades from a terminal with `mpo config` (CLI/Web choice).",
-        async execute() {
+        description: "MPO in questa sessione: /mpo on lo attiva, /mpo off lo spegne, /mpo usage mostra i token per task (/mpo usage all: tutto lo storico), /mpo costs confronta i prezzi dei modelli, /mpo mostra lo stato",
+        async execute(input) {
           await ctx.storage.set("lastCommandAt", new Date().toISOString());
-          throw new Error("MultiProvider Orchestrator è installato. Per configurarlo apri un terminale ed esegui: npx @60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config` se hai installato la CLI globale).");
+          if (!routing) throw new Error("MultiProvider Orchestrator non è configurato. Da terminale: npx @60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config`), poi `opencode reload`.");
+          await runMpoCommand(ctx, input, routing.model, { showUsage: rpc && ((sessionID, view) => rpc.events.emit("showUsage", { sessionID, view, candidates: routing.candidates })) });
         },
       });
     });
+    return () => { clearInterval(adviceTimer); ac.abort(); };
   },
 });

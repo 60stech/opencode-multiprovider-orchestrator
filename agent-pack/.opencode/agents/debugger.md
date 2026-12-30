@@ -1,5 +1,5 @@
 ---
-description: debugger — MultiProvider Orchestrator by 60s Tech (debugging)
+description: debugger — trovare e correggere errori — MultiProvider Orchestrator by 60s Tech (debugging)
 mode: subagent
 model: github-copilot/mock-versatile
 permissions:

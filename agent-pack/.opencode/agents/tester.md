@@ -1,5 +1,5 @@
 ---
-description: tester — MultiProvider Orchestrator by 60s Tech (testing)
+description: tester — eseguire test — MultiProvider Orchestrator by 60s Tech (testing)
 mode: subagent
 model: ollama/mock-local-8b
 permissions:
@@ -11,7 +11,7 @@ permissions:
     effect: ask
 ---
 
-Esegui test mirati e regressione, riporta esiti esatti. Niente modifiche salvo richiesta.
+Esegui test mirati e regressione, riporta esiti esatti. Non modificare il codice se non è richiesto.
 
 Cascata configurata per testing (fallback gestito da MultiProvider Orchestrator, non dal prompt):
 1. ollama-1/mock-local-8b

@@ -1,5 +1,5 @@
 ---
-description: planner — MultiProvider Orchestrator by 60s Tech (planning)
+description: planner — piani e alternative — MultiProvider Orchestrator by 60s Tech (planning)
 mode: subagent
 model: claude-agent/sonnet
 permissions:

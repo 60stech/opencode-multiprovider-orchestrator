@@ -1,7 +1,7 @@
 // Easy setup: presets, detection, config building, backup/rollback. No credential values.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PROVIDER_DEFINITIONS, TASK_TYPES, definitionById, validateConfig, generateAgentPack } from "./core.mjs";
+import { PROVIDER_DEFINITIONS, TASK_GROUPS, definitionById, validateConfig, generateAgentPack } from "./core.mjs";
 
 export const PRESETS = {
   bilanciato: { label: "Bilanciato (consigliato)", budgetUsd: 2, maxFallbacks: 2, order: ["strong","versatile","economy","local"] },
@@ -49,7 +49,7 @@ export function buildConfig({ selected, preset = "bilanciato", budgetUsd } = {})
     return out;
   });
   const tasks = {};
-  for (const task of TASK_TYPES) {
+  for (const { id: task } of TASK_GROUPS) {
     const tiers = TASK_TIERS[task] || ["versatile"];
     const entries = [];
     // primary by preset order preference across providers, then fallbacks other providers
@@ -70,7 +70,7 @@ export function buildConfig({ selected, preset = "bilanciato", budgetUsd } = {})
       entries.push(entries.shift());
     if (entries.length) tasks[task] = entries;
   }
-  const config = { version: 1, preset, providers, tasks, policy: { budgetUsd: budgetUsd ?? p.budgetUsd, maxFallbacks: p.maxFallbacks, reviewerDifferentFromCoder: true } };
+  const config = { version: 1, grouped: true, preset, providers, tasks, policy: { budgetUsd: budgetUsd ?? p.budgetUsd, maxFallbacks: p.maxFallbacks, reviewerDifferentFromCoder: true } };
   return config;
 }
 export function summarizeConfig(config) {
@@ -94,7 +94,7 @@ export function backupFile(file, backupDir) {
   const dest = join(backupDir, `${stamp}-${file.split(/[\\/]/).pop()}.bak`);
   copyFileSync(file, dest); return dest;
 }
-export function writeConfigWithBackup(config, outFile, { dryRun = false } = {}) {
+export function writeConfigWithBackup(config, outFile, { dryRun = false, pack = true } = {}) {
   const v = validateConfig(config);
   if (!v.ok) throw new Error("Config non valida: " + v.errors.join("; "));
   const backupDir = join(dirname(outFile), ".mpo-backups");
@@ -102,6 +102,8 @@ export function writeConfigWithBackup(config, outFile, { dryRun = false } = {}) 
   mkdirSync(dirname(outFile), { recursive: true });
   const backup = backupFile(outFile, backupDir);
   writeFileSync(outFile, JSON.stringify(config, null, 2) + "\n");
+  // The global configuration needs no files: the plugin registers its agents at runtime.
+  if (!pack) return { dryRun: false, outFile, backup, validation: v };
   // agent pack next to config
   const packDir = join(dirname(outFile), "agent-pack");
   for (const [rel, content] of Object.entries(generateAgentPack(config))) {

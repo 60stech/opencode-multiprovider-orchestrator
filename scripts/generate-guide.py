@@ -2,6 +2,7 @@
 """Generate the Italian beginner PDF guide and guide thumbnail (no Vera)."""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+import json
 import textwrap
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,9 +11,17 @@ THUMB = ROOT / "docs" / "images" / "miniatura-guida-mpo.png"
 W, H = 1240, 1754
 BG = (8, 12, 28); CARD = (17, 25, 52); TEXT = (238, 244, 255); MUTED = (178, 193, 220)
 CYAN = (35, 211, 238); FUCHSIA = (232, 72, 199); GREEN = (74, 222, 128); AMBER = (251, 191, 36)
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+VERSION = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+
+def font_dir():
+    """DejaVu: system fonts on Linux, the copy shipped with matplotlib elsewhere."""
+    system = Path("/usr/share/fonts/truetype/dejavu")
+    if (system / "DejaVuSans.ttf").exists(): return system
+    try: import matplotlib
+    except ImportError: raise SystemExit("Font DejaVu non trovati: installa matplotlib (pip install matplotlib)")
+    return Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+FONTS = font_dir()
+FONT, BOLD, MONO = (str(FONTS / f"{name}.ttf") for name in ("DejaVuSans", "DejaVuSans-Bold", "DejaVuSansMono"))
 
 def font(size, bold=False, mono=False):
     return ImageFont.truetype(MONO if mono else BOLD if bold else FONT, size)
@@ -87,7 +96,7 @@ p=Page("Un agente si ferma?\nIl lavoro continua.")
 p.image("docs/images/social-commenta-mpo.png", max_h=600)
 p.h("Installa il plugin da OpenCode")
 p.code(["opencode plugin add @60stech/opencode-multiprovider-orchestrator","opencode reload","opencode plugin list"])
-p.p("Poi configura provider e cascate: il comando chiede CLI o Web.")
+p.p("Poi configura provider e modelli: il comando chiede CLI o Web.")
 p.code("npx @60stech/opencode-multiprovider-orchestrator config")
 pages.append(p)
 #2 install details
@@ -111,7 +120,7 @@ p.p("In opencode.jsonc globale o di progetto:")
 p.code(['{','  "$schema": "https://opencode.ai/config.json",','  "plugins": ["@60stech/opencode-multiprovider-orchestrator"]','}'])
 p.h("Aggiornamenti e rimozione")
 p.code(["opencode plugin update @60stech/opencode-multiprovider-orchestrator","opencode reload","opencode plugin list"])
-p.p("Versione precisa: plugin add ...@0.1.6. Rimozione: plugin remove @60stech/opencode-multiprovider-orchestrator, poi reload/list.")
+p.p(f"Versione precisa: plugin add ...@{VERSION}. Rimozione: plugin remove @60stech/opencode-multiprovider-orchestrator, poi reload/list.")
 p.h("Verifica di affidabilità prima dell'uso reale")
 p.bullets(["Leggi file sciolti e permessi.","Prova separata con --dry-run/--mock.","Export JSON senza credenziali."])
 p.callout("Regola semplice", "Già connesso in OpenCode: nessuna chiave chiesta. Altrimenti chiave in variabile utente Windows o credentials.env 0600 Linux/macOS, mai config/log.")
@@ -122,7 +131,7 @@ p.code("mpo config")
 p.p("Invio sceglie CLI. Puoi saltare la domanda con mpo config --cli oppure mpo config --web.")
 p.image("guide-images/cli-07-config-scelta-cli-web.png", "CLI: domande brevi, proposte consigliate, Invio per accettare.", 300)
 p.image("guide-images/web-01-scelta-web-url-locale.png", "Web: server solo locale su 127.0.0.1, nessuna installazione specifica.", 300)
-p.bullets(["CLI: più veloce, guidata, ideale al primo setup.","Web: più visiva per dropdown modelli e cascate da riordinare.","Entrambe scrivono la stessa configurazione senza credenziali."])
+p.bullets(["CLI: più veloce, guidata, ideale al primo setup.","Web: più visiva, con i gruppi, i modelli suggeriti e i crediti dei provider.","Entrambe scrivono la stessa configurazione senza credenziali.","Globale: vale per tutti i progetti. Con --project ne personalizzi uno, che non usa più quella globale."])
 pages.append(p)
 #5 providers
 p=Page("Provider: piani, API e locale")
@@ -135,7 +144,7 @@ p.bullets([
 "OpenCode Go: piano OpenCode.",
 "API key: Anthropic, OpenAI, Gemini, OpenRouter, custom.",
 "Locale senza chiave: Ollama locale, LM Studio, vLLM."])
-p.callout("Modelli dinamici", "Dropdown dai modelli reali account, con prezzo in/out per 1M token, costo task stimato e (*) consigliato per task. Prezzi Models.dev/provider noti; n/d se non verificabile.")
+p.callout("Modelli dinamici", "Dropdown dai modelli reali account, con prezzo in ingresso e uscita per 1M token, costo stimato, qualità e (*) sul consigliato. Se un dato non è pubblicato vedi n/d.")
 p.image("guide-images/web-03-dropdown-provider-modelli.png", "Esempio con modelli mock dichiarati.", 340)
 pages.append(p)
 #6 Copilot Claude
@@ -158,46 +167,103 @@ p.p("Crea una API key dal tuo account Ollama e mettila solo in variabile ambient
 p.h("Ollama locale")
 p.p("Modelli senza :cloud girano sul tuo PC: nessun credito cloud, ma servono RAM/VRAM e velocità adeguate.")
 pages.append(p)
-#8 cascades
-p=Page("Cascate per task")
-p.p("Per ogni tipo di lavoro ordini provider e modello dal primo tentativo ai fallback.")
-p.code(["implementation:","  1. Copilot / modello versatile","  2. Ollama Pro / modello cloud","  3. Ollama locale / modello locale","","review:","  1. Provider diverso dal coder","  2. Fallback indipendente"])
-p.image("guide-images/web-04-cascata-task-fallback.png", "Riordina le righe con frecce su/giù; elimina quelle che non servono.", 360)
-p.bullets(["Planner: ragionamento e piano.","Coder: implementazione.","Debugger: errori e test rossi.","Reviewer: controllo indipendente, provider diverso dal coder.","Researcher/tester/docs: ricerca, test, documentazione."])
+#8 groups
+p=Page("Quattro gruppi, quattro catene")
+p.p("Ogni gruppo ha un agente e una catena di modelli: il primo lavora, gli altri subentrano se si ferma.")
+p.bullets([
+"Coordinamento (orchestrator): capisce, delega, riassume.",
+"Analisi (researcher): ricerca e piani, sola lettura.",
+"Sviluppo (coder): codice, errori, test, documentazione.",
+"Revisione (reviewer): controllo con un altro provider."])
+p.image("guide-images/web-08-gruppi-e-suggerimenti.png", "Pagina Web: gruppi, modelli suggeriti e catena.", 600)
+p.callout("Perché pochi agenti", "Ogni delega apre un contesto nuovo, circa 16.000 token nelle nostre prove. Se un lavoro merita un modello suo, usa Personalizza un task.")
 pages.append(p)
-#9 fallback
+#9 benchmarks and prices
+p=Page("Qualità e costi: come sceglie MPO")
+p.p("I modelli e i prezzi cambiano spesso. MPO rilegge i dati pubblici e propone il miglior compromesso per spendere meno.")
+p.h("Che cosa controlla")
+p.bullets([
+"Qualità: indici Artificial Analysis pubblicati da OpenRouter. 100 è il modello migliore di oggi.",
+"Se l'indice manca: stima dai voti di Design Arena, con il segno ~. Se manca tutto: n/d, e il modello vale poco.",
+"Costi: prezzi di Models.dev e dei provider, per token in ingresso e in uscita.",
+"Disponibilità: solo modelli che OpenCode riconosce."])
+p.h("Ogni quanto")
+p.p("Ogni 24 ore con OpenCode aperto, e quando apri la configurazione. Se trova un modello nettamente migliore allo stesso costo, o meno caro a pari qualità, vedi un avviso:")
+p.code(["MPO: modelli più convenienti","Sviluppo: modello B invece di modello A","(qualità 52 → 58, costo stimato -40%)"])
+p.callout("Decidi sempre tu", "È solo un avviso, mostrato una volta: i modelli salvati non cambiano. Senza prezzo o punteggio, come per Copilot auto, non c'è confronto.", GREEN)
+pages.append(p)
+#10 from scores to suggestions
+p=Page("Dai punteggi al suggerimento")
+p.h("Come sceglie")
+p.bullets([
+"Stima il costo di un lavoro tipico del gruppo e lo confronta con la qualità.",
+"Il cursore Prezzo / Qualità decide quanto conta ciascuno; al centro contano circa metà e metà.",
+"Prende il migliore di ogni provider, poi gli altri. Così nessun provider resta fuori, se chiedi abbastanza modelli."])
+p.h("Che cosa devi fare")
+p.bullets([
+"Indica quanti modelli vuoi per gruppo, da 1 a 10.",
+"Sposta il cursore verso Prezzo per spendere meno.",
+"Premi Suggerisci per tutti e controlla l'elenco.",
+"Premi Prova modello sul primo di ogni gruppo.",
+"Salva, poi esegui opencode reload."])
+p.callout("Gratis non vuol dire sempre disponibile", "I modelli gratuiti hanno limiti di richieste e possono essere sovraccarichi. Tieni in catena anche un modello a basso costo.")
+p.p("Dopo qualche giorno di lavoro, /mpo costs mostra quanto avresti speso con gli altri modelli configurati.")
+pages.append(p)
+#11 example of suggestions
+p=Page("Esempio di suggerimenti")
+p.p("Tre modelli per gruppo, cursore al centro, provider OpenCode, OpenRouter e Copilot.")
+p.image("guide-images/web-09-modelli-suggeriti.png", "Schermata reale del 30/12/2026: prezzi e punteggi cambiano.", 1150)
+pages.append(p)
+#12 daily use
+p=Page("Uso quotidiano in OpenCode")
+p.p("Ogni sessione parte con MPO spento: lo attivi quando serve.")
+p.code(["/mpo on         # attiva l'orchestrazione","/mpo off        # torna ad agente e modello di prima","/mpo            # mostra lo stato","/mpo usage      # token per task, questa sessione","/mpo usage all  # token per task, tutto lo storico","/mpo costs      # spesa a confronto con altri modelli"])
+p.h("Che cosa vedi mentre lavora")
+p.bullets(["Sotto il prompt: agenti in esecuzione, modello e durata.","Barra laterale: cronologia, tempi per modello e cambi di modello con il motivo."])
+p.p("Crediti: una riga per account, se il provider li comunica.")
+p.code(["● OpenRouter ░░░░ 0% 0/1000 ↻ 7h","● Copilot    █░░░ 7% 14/200 ↻ 31h","○ OpenCode   limite n/d"])
+p.p("Verde fino al 70%, poi giallo; arancione dal 90% con un avviso; rosso al 100%.")
+p.muted("Crediti dal provider, token da OpenCode, confronti di spesa stimati ai prezzi pubblicati.")
+pages.append(p)
+#13 fallback
 p=Page("Fallback quando un provider si ferma")
-p.p("Il runtime passa al successivo elemento della cascata quando l'errore è recuperabile.")
-p.bullets(["429: rate limit o troppi richieste.","402/quota/crediti esauriti.","Timeout, overload, concorrenza piena.","Errori temporanei 5xx del provider."])
-p.h("Protezioni")
-p.bullets(["Cooldown: il provider in limite viene saltato per un periodo.","Budget per task: niente escalation costosa silenziosa.","Max fallback: limite duro ai tentativi.","Reviewer diverso dal coder.","Report con provider, errore, costo stimato e motivo escalation."])
-p.callout("Contesto pieno", "Se l'errore è context overflow, cambiare provider non basta: serve compaction o un modello con contesto più grande.")
-p.image("guide-images/web-06-dashboard-stato-fallback.png", "Dashboard locale, dati mock.", 240)
+p.p("Se il modello di un agente MPO fallisce, la stessa richiesta continua con il successivo della catena. Non devi riscriverla.")
+p.h("Quando scatta")
+p.bullets(["Troppe richieste (429).","Crediti o quota esauriti (402).","Accesso non valido o modello non disponibile.","Errore del provider o nessuna risposta."])
+p.h("Come si comporta")
+p.bullets(["Il modello fallito riposa 5 minuti, poi torna primo.","Max fallback limita i cambi per ogni richiesta.","Un avviso dice quale modello è cambiato e perché.","In fondo resta il modello scelto in OpenCode."])
+p.code(["↪ researcher · troppe richieste","    da openrouter/z-ai/glm-5.3:free","    a  github-copilot/auto"])
+p.callout("Quando non scatta", "Contenuto rifiutato, richiesta non valida o contesto pieno: di solito cambiare modello non basta. Vale solo per gli agenti MPO, non per una sessione con MPO spento.")
 pages.append(p)
-#10 commands
-p=Page("Comandi utili")
-p.code(["mpo setup     # primo setup guidato","mpo config    # scelta CLI/Web","mpo doctor    # controlli configurazione","mpo test      # test fallback simulato","mpo rollback  # ripristina backup"])
+#14 commands
+p=Page("Comandi da terminale")
+p.code(["mpo setup     # primo setup guidato","mpo config    # scelta CLI/Web","mpo doctor    # controlla configurazione e modelli","mpo test      # test fallback simulato","mpo rollback  # ripristina backup"])
 p.p("Se non hai la CLI globale, sostituisci mpo con:")
 p.code("npx @60stech/opencode-multiprovider-orchestrator <comando>")
 p.h("Uso quotidiano")
-p.bullets(["Nel progetto apri OpenCode normalmente: opencode.","Controlla plugin: opencode plugin list.","Dopo modifiche config: opencode reload.","Se qualcosa non torna: mpo doctor, poi mpo rollback."])
+p.bullets(["Nel progetto apri OpenCode normalmente: opencode.","Controlla plugin: opencode plugin list.","Dopo modifiche config: opencode reload.","Prova reale dei modelli: mpo doctor --test-models (consuma pochi token).","Se qualcosa non torna: mpo doctor, poi mpo rollback."])
 p.image("guide-images/cli-06-doctor-test-opencode.png", max_h=260)
 pages.append(p)
-#11 example
+#15 example
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
-p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli CLI.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Discovery: scegli i modelli reali dai dropdown.","Preset Bilanciato, budget task prudente.","Cascata implementation: Github Copilot → Ollama → locale.","Review: provider diverso dal coder.","Anteprima/diff, conferma, backup automatico.","mpo doctor e mpo test prima del progetto vero."])
-p.callout("Risultato atteso", "Se il primo provider restituisce 429/quota, il runtime registra cooldown e prova il fallback successivo, poi sintetizza risultato e report. Nella beta questo è testato nel runtime esterno con mock; va verificato nella tua sessione OpenCode reale.")
+p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","opencode reload, poi /mpo on nella sessione."])
+p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.", GREEN)
 pages.append(p)
-#12 limits checklist
+#16 limits checklist
 p=Page("Limiti onesti e checklist")
-p.h("Cosa è reale, cosa è mock")
-p.bullets(["Reale: entrypoint plugin OpenCode V2, wizard CLI/Web, discovery implementata, validazione config senza credenziali, backup/rollback.","Test automatici: mock/locali, inclusi fallback 429 simulato e installer mock.","Da verificare sul campo: installazione npm/GitHub nella tua versione OpenCode, discovery con i tuoi account, fallback dentro sessione OpenCode reale.","Costi/crediti: stime finché non collegati a usage reale; se il dato non c'è, deve comparire n/d."])
+p.h("Che cosa sapere")
+p.bullets([
+"Fallback provato in OpenCode 2.7 con un errore 429 reale; gli altri errori sono stati simulati.",
+"Il budget in dollari vale solo nella simulazione: in OpenCode non blocca la spesa.",
+"I benchmark non misurano il tuo progetto: prova i modelli prima di fidarti.",
+"Copilot auto non ha prezzo né punteggio: GitHub sceglie il modello.",
+"I crediti Copilot vengono da un indirizzo non documentato da GitHub e potrebbero sparire."])
 p.h("Checklist primo test sicuro")
-p.bullets(["Progetto separato, non produzione.","Provider collegati con /connect o signin ufficiale.","Nessuna chiave incollata nel plugin.","Diff letto prima della conferma.","Doctor/test eseguiti.","Rollback provato o backup individuato."])
+p.bullets(["Progetto separato, non produzione.","Provider collegati con /connect o signin ufficiale.","Nessuna chiave incollata nel plugin.","Diff letto prima della conferma.","mpo doctor eseguito.","Rollback provato o backup individuato."])
 p.callout("Termini e piani", "Usa solo account, piani e API secondo le regole dei provider. Niente account multipli per aggirare limiti, niente token riusati, niente bypass.")
-p.muted("MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v0.1.6 beta · 30/12/2026")
+p.muted(f"MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v{VERSION} beta · 30/12/2026")
 pages.append(p)
 
 for i,p in enumerate(pages,1):
