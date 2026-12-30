@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.7
+- Windows fix: OpenCode discovery/auth/version/update commands route `opencode.cmd` through `cmd.exe` (Node execFile on .cmd shims fails EINVAL). Github Copilot model discovery works on Windows.
+
 ## 0.1.6 — 2026-12-30
 
 - Config checks `opencode auth list` first: providers already connected in OpenCode are shown as connected and no API key is asked. For API-key providers not connected, CLI asks with masked input and Web shows a password field. Keys are stored in the Windows user environment variable; on Linux/macOS in `~/.config/opencode-multiprovider-orchestrator/credentials.env` (0600) loaded from the shell profile. Keys never enter config files or logs. Opening an OpenCode session checks npm automatically and shows a TUI toast if a newer version exists and a permanent statusbar indicator `MPO ● attivo v<version>` (plus update notice when available) in home/prompt footer, showing active agent and provider/model while OpenCode calls agents; setup/doctor/Web also check npm for a newer version (24h cache, opt-out `MPO_NO_UPDATE_CHECK=1` / `--no-update-check`), show the update command and, in interactive CLI, ask before running `opencode plugin update` + reload.
