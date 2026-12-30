@@ -1,5 +1,5 @@
-// Local-only config server. Binds 127.0.0.1. Never receives/stores credentials:
-// discovery uses OpenCode auth or server-side env vars referenced by NAME.
+// Local-only config server. Binds 127.0.0.1. API keys posted here are saved
+// only to the OS user environment/credentials file, never config or logs.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 import { PROVIDER_DEFINITIONS, TASK_TYPES, validateConfig, generateAgentPack } from "./core.mjs";
 import { discoverModels, ModelCache } from "./discovery.mjs";
 import { runOrchestration, mockAgentRunner } from "./orchestrator.mjs";
+import { checkForUpdate } from "./update-check.mjs";
+import { saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "./credentials.mjs";
+import { opencodeCommand } from "./opencode-command.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "./claude-code.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -47,6 +50,20 @@ return createServer(async (req, res) => {
       const result = await installClaudeCode({ consent: true, mock: !!mock });
       if (mock && result.ok) mockClaudeInstalled = true;
       return send(res, result.ok ? 200 : 502, { ...result, authGuidance: claudeAgentConnectGuidance() });
+    }
+    if (url.pathname === "/api/update-check" && req.method === "GET") return send(res, 200, await checkForUpdate({ force: url.searchParams.get("force") === "1" }));
+    if (url.pathname === "/api/opencode-auth" && req.method === "GET") {
+      const mock = url.searchParams.get("mock") === "1";
+      const connected = mock ? new Set(["github-copilot", "openrouter"]) : await detectOpenCodeConnectedProviders({ command: opencodeCommand() });
+      return send(res, 200, { ok: true, connected: [...connected] });
+    }
+    if (url.pathname === "/api/api-key" && req.method === "POST") {
+      const { envVar, value, mock } = await body(req);
+      const allowed = new Set(PROVIDER_DEFINITIONS.flatMap(d => [d.envVar, ...(d.accessMethods || []).map(a => a.envVar)]).filter(Boolean));
+      if (!allowed.has(envVar)) return send(res, 400, { ok: false, error: "Variabile API key non riconosciuta" });
+      if (mock) return send(res, 200, { ok: true, envVar, storage: apiKeyStorageDescription(), mock: true });
+      try { return send(res, 200, await saveApiKey(envVar, String(value || "").trim())); }
+      catch (e) { return send(res, 400, { ok: false, error: e.message }); }
     }
     if (url.pathname === "/api/validate" && req.method === "POST") return send(res, 200, validateConfig(await body(req)));
     if (url.pathname === "/api/agent-pack" && req.method === "POST") {

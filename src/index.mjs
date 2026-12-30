@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin";
+import { checkForUpdate, updateMessage } from "./update-check.mjs";
 
 // Server entrypoint for OpenCode V2.
 // The interactive configuration wizard remains the companion `mpo` CLI:
@@ -8,7 +9,19 @@ export default Plugin.define({
   id: "60stech.multiprovider-orchestrator",
   async setup(ctx) {
     await ctx.storage.set("loaded", true);
-    await ctx.storage.set("version", "0.1.5");
+    await ctx.storage.set("version", "0.1.6");
+    try {
+      const ac = new AbortController();
+      (async () => {
+        for await (const event of ctx.event.subscribe({ types: ["session.created"], signal: ac.signal })) {
+          const u = await checkForUpdate();
+          if (u.updateAvailable) {
+            await ctx.storage.set("updateAvailable", u.latest);
+            console.error("[MultiProvider Orchestrator] " + updateMessage(u));
+          }
+        }
+      })().catch(() => {});
+    } catch {}
     await ctx.command.transform((editor) => {
       editor.add({
         name: "mpo",

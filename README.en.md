@@ -4,7 +4,7 @@
 
 **OpenCode plugin/runtime** that coordinates agents across providers: configure one or more providers, discover models dynamically from each account/provider, define an ordered cascade per task, and fall back when a provider hits a limit.
 
-> Version **0.1.5 beta**. Mock/local automated tests pass; in-session OpenCode fallback and real-account discovery still need field verification. Read “Honest limits” before using it on important projects.
+> Version **0.1.6 beta**. Mock/local automated tests pass; in-session OpenCode fallback and real-account discovery still need field verification. Read “Honest limits” before using it on important projects.
 
 ## ⚡ Install the plugin from OpenCode
 
@@ -15,6 +15,14 @@ opencode plugin add @60stech/opencode-multiprovider-orchestrator
 opencode reload
 opencode plugin list
 ```
+Update to latest:
+
+```powershell
+opencode plugin update @60stech/opencode-multiprovider-orchestrator
+opencode reload
+opencode plugin list
+```
+
 
 Windows PowerShell: if `opencode.ps1` is blocked by execution policy, run `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` once and reopen PowerShell, or use `opencode.cmd`.
 

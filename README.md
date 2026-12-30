@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.5 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.6 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -15,6 +15,14 @@ opencode plugin add @60stech/opencode-multiprovider-orchestrator
 opencode reload
 opencode plugin list
 ```
+Aggiornare all’ultima versione:
+
+```powershell
+opencode plugin update @60stech/opencode-multiprovider-orchestrator
+opencode reload
+opencode plugin list
+```
+
 
 Poi configura provider e cascate. `mpo config` chiede se vuoi wizard **CLI** o interfaccia **Web** locale:
 
@@ -114,6 +122,8 @@ Comandi: `mpo setup|doctor|config|test|rollback`. `mpo config` senza flag chiede
 
 ## Provider definibili
 Muse OAuth · Muse API (Meta Model API, MODEL_API_KEY) · ChatGPT Plus/Pro OAuth · Claude Agent provider integrato OpenCode (prerequisito Claude Code + login) · **Ollama piano mensile Pro/Max/Team** (`ollama-cloud`: consigliato signin locale `:cloud`, API key solo diretto opzionale) · OpenCode Go · API key pay-as-you-go (OpenRouter/Anthropic/OpenAI/Gemini/custom OpenAI-compatible) · Ollama locale/LM Studio/vLLM senza chiave · Mock demo.
+
+API key: se provider già connesso in OpenCode (`opencode auth list`), config lo mostra e non chiede chiave. Altrimenti CLI chiede chiave mascherata / Web campo password; salvataggio in variabile ambiente utente Windows, su Linux/macOS `~/.config/opencode-multiprovider-orchestrator/credentials.env` 0600 caricata da profilo shell. Mai in config/log.
 
 Prezzi modelli: dopo discovery CLI/Web mostrano prezzo input/output per 1M token, costo task stimato e modello consigliato per task con `(*)`; fonte Models.dev (cache 24h) più prezzi noti provider, `n/d` se non verificabile. Github Copilot Free `auto` non espone prezzo modello e consuma crediti piano; locale costo marginale 0.
 

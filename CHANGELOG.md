@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — 2026-12-30
+
+- Config checks `opencode auth list` first: providers already connected in OpenCode are shown as connected and no API key is asked. For API-key providers not connected, CLI asks with masked input and Web shows a password field. Keys are stored in the Windows user environment variable; on Linux/macOS in `~/.config/opencode-multiprovider-orchestrator/credentials.env` (0600) loaded from the shell profile. Keys never enter config files or logs. Opening an OpenCode session checks npm automatically and shows a TUI toast if a newer version exists and a permanent statusbar indicator `MPO ● attivo v<version>` (plus update notice when available) in home/prompt footer, showing active agent and provider/model while OpenCode calls agents; setup/doctor/Web also check npm for a newer version (24h cache, opt-out `MPO_NO_UPDATE_CHECK=1` / `--no-update-check`), show the update command and, in interactive CLI, ask before running `opencode plugin update` + reload.
+
+
 ## 0.1.5 — 2026-12-30
 
 - After model discovery, CLI and Web show input/output prices per 1M tokens, estimated task cost, pricing source and the recommended model for the selected task marked `(*)`. Prices come from Models.dev (24h cache) plus known provider prices; unverifiable prices stay `n/d`. Github Copilot Free `auto` is shown as plan-credit based with no exposed model price; local models show zero marginal cost.
