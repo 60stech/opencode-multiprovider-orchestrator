@@ -134,7 +134,7 @@ p.bullets([
 "OpenCode Go: piano OpenCode.",
 "API key: Anthropic, OpenAI, Gemini, OpenRouter, custom.",
 "Locale senza chiave: Ollama locale, LM Studio, vLLM."])
-p.callout("Modelli dinamici", "Il dropdown si popola dai modelli reali del provider/account. Niente lista hardcodata; discovery fallita = errore chiaro, nessun mock silenzioso.")
+p.callout("Modelli dinamici", "Dropdown dai modelli reali account, con prezzo in/out per 1M token, costo task stimato e (*) consigliato per task. Prezzi Models.dev/provider noti; n/d se non verificabile.")
 p.image("guide-images/web-03-dropdown-provider-modelli.png", "Esempio con modelli mock dichiarati.", 340)
 pages.append(p)
 #6 Copilot Claude
@@ -186,7 +186,7 @@ pages.append(p)
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
-p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli CLI.","Seleziona Copilot Pro e Ollama Pro piano mensile.","Per Ollama scegli signin locale consigliato.","Discovery: scegli i modelli reali dai dropdown.","Preset Bilanciato, budget task prudente.","Cascata implementation: Copilot → Ollama Pro → locale.","Review: provider diverso dal coder.","Anteprima/diff, conferma, backup automatico.","mpo doctor e mpo test prima del progetto vero."])
+p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli CLI.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Discovery: scegli i modelli reali dai dropdown.","Preset Bilanciato, budget task prudente.","Cascata implementation: Github Copilot → Ollama → locale.","Review: provider diverso dal coder.","Anteprima/diff, conferma, backup automatico.","mpo doctor e mpo test prima del progetto vero."])
 p.callout("Risultato atteso", "Se il primo provider restituisce 429/quota, il runtime registra cooldown e prova il fallback successivo, poi sintetizza risultato e report. Nella beta questo è testato nel runtime esterno con mock; va verificato nella tua sessione OpenCode reale.")
 pages.append(p)
 #12 limits checklist
@@ -196,7 +196,7 @@ p.bullets(["Reale: entrypoint plugin OpenCode V2, wizard CLI/Web, discovery impl
 p.h("Checklist primo test sicuro")
 p.bullets(["Progetto separato, non produzione.","Provider collegati con /connect o signin ufficiale.","Nessuna chiave incollata nel plugin.","Diff letto prima della conferma.","Doctor/test eseguiti.","Rollback provato o backup individuato."])
 p.callout("Termini e piani", "Usa solo account, piani e API secondo le regole dei provider. Niente account multipli per aggirare limiti, niente token riusati, niente bypass.")
-p.muted("MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v0.1.3 beta · 30/12/2026")
+p.muted("MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v0.1.5 beta · 30/12/2026")
 pages.append(p)
 
 for i,p in enumerate(pages,1):
