@@ -30,4 +30,4 @@ npx --yes github:60stech/opencode-multiprovider-orchestrator config
 - [README italiano](../README.md)
 - [English README](../README.en.md)
 
-Versione 0.1.0 beta: test mock/locali superati, plugin locale caricato in OpenCode V2 isolato; installazione npm/GitHub e account reali da verificare dopo pubblicazione/test Christian. Nessuna credenziale salvata.
+Versione 0.1.1 beta: test mock/locali superati, plugin locale caricato in OpenCode V2 isolato; pacchetto npm pubblicato, account reali da verificare dopo test Christian. Nessuna credenziale salvata.
