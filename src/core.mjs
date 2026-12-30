@@ -165,13 +165,14 @@ export function resolveCascade(config, task, { cooldown = new CooldownStore(), n
 }
 
 const AGENTS = [
-  ["orchestrator", "primary", "orchestration", "Classifica il task, delega ai subagenti secondo le cascate, controlla budget/fallback, sintetizza. Non modificare file direttamente.", [["edit","*","deny"],["shell","*","ask"]]],
+  ["orchestrator", "primary", "orchestration", "Classifica il task, delega ai subagenti secondo le cascate, controlla budget/fallback, sintetizza. Se un subagente/modello fallisce per quota, credito, indisponibilità o timeout: non fermarti, riprova subito con il fallback successivo della cascata; ultimo fallback sempre agente fallback-opencode con modello sessione OpenCode. Non modificare file direttamente.", [["edit","*","deny"],["shell","*","ask"]]],
   ["planner", "subagent", "planning", "Piano, alternative, rischi. Sola lettura.", [["edit","*","deny"],["shell","*","deny"]]],
   ["coder", "subagent", "implementation", "Implementazione minima, diff piccolo, test mirati. Se limite/quota: fermati e riporta, l'orchestratore passa al fallback.", [["edit","*","allow"],["shell","*","ask"]]],
   ["debugger", "subagent", "debugging", "Riproduci, causa radice, fix minimo, test di regressione.", [["edit","*","allow"],["shell","*","ask"]]],
   ["reviewer", "subagent", "review", "Review indipendente: correttezza, sicurezza, regressioni. Sola lettura, findings per severità con file/linea.", [["edit","*","deny"],["shell","*","deny"]]],
   ["researcher", "subagent", "research", "Documentazione e fonti ufficiali, versioni verificate. Niente modifiche.", [["edit","*","deny"],["shell","*","deny"]]],
   ["tester", "subagent", "testing", "Esegui test mirati e regressione, riporta esiti esatti. Niente modifiche salvo richiesta.", [["edit","*","deny"],["shell","*","ask"]]],
+  ["fallback-opencode", "subagent", "orchestration", "Fallback finale OpenCode: esegui il task con modello sessione corrente quando provider precedenti falliscono.", [["edit","*","ask"],["shell","*","ask"]]],
   ["docs", "subagent", "documentation", "README/guide/changelog. Modifica solo documentazione.", [["edit","*.md","allow"],["shell","*","deny"]]],
 ];
 
@@ -183,7 +184,7 @@ export function generateAgentPack(config) {
     const prov = first ? providerOf(first.providerInstanceId) : null;
     const def = prov ? definitionById(prov.definitionId) : null;
     const opencodeProviderId = prov?.definitionId === "ollama-cloud" && prov.accessMethod === "api-key" ? "ollama-cloud" : def?.opencodeProviderId;
-    const modelLine = first && def ? `model: ${opencodeProviderId}/${first.modelId}\n` : "";
+    const modelLine = first && def && !(prov.definitionId==="opencode"&&first.modelId==="current-session") ? `model: ${opencodeProviderId}/${first.modelId}\n` : "";
     const cascadeNote = (config.tasks?.[task] || []).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
     files[`.opencode/agents/${name}.md`] =
 `---\ndescription: ${name} — MultiProvider Orchestrator by 60s Tech (${task})\nmode: ${mode}\n${modelLine}permissions:\n${perms.map(([a, r, e]) => `  - action: ${a}\n    resource: "${r}"\n    effect: ${e}`).join("\n")}\n---\n\n${prompt}\n\nCascata configurata per ${task} (fallback gestito da MultiProvider Orchestrator, non dal prompt):\n${cascadeNote || "(nessuna: configura nella UI)"}\n`;

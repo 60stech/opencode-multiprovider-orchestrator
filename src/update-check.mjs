@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 const cacheFile = () => join(homedir(), ".cache", "opencode-multiprovider-orchestrator", "update-check.json");
 export const PACKAGE_NAME = "@60stech/opencode-multiprovider-orchestrator";
-export const CURRENT_VERSION = "0.1.22";
+export const CURRENT_VERSION = "0.1.23";
 let cache = null;
 export function compareVersions(a, b) {
   const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
@@ -15,11 +15,11 @@ export function compareVersions(a, b) {
 }
 export async function checkForUpdate({ fetchImpl = fetch, current = CURRENT_VERSION, env = process.env, now = Date.now(), force = false } = {}) {
   if (env.MPO_NO_UPDATE_CHECK === "1") return { ok: true, current, latest: current, updateAvailable: false, skipped: true };
-  if (!force && cache && now - cache.at < 60*60*1000) return cache.result;
+  if (!force && cache && now - cache.at < 60*60*1000) return { ...cache.result, current, updateAvailable: !!cache.result.latest && compareVersions(cache.result.latest, current) > 0 };
   if (!force) {
     try {
       const saved = JSON.parse(await readFile(cacheFile(), "utf8"));
-      if (saved?.result && now - saved.at < 60*60*1000) { cache = saved; return saved.result; }
+      if (saved?.result && now - saved.at < 60*60*1000) { cache = saved; return { ...saved.result, current, updateAvailable: !!saved.result.latest && compareVersions(saved.result.latest, current) > 0 }; }
     } catch {}
   }
   try {
