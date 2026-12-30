@@ -9,7 +9,7 @@ import { PROVIDER_DEFINITIONS, definitionById, validateConfig, executeCascade } 
 import { discoverModels } from "../src/discovery.mjs";
 import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeConfigWithBackup, rollbackLatest, readConfig } from "../src/setup.mjs";
 import { startConfigServer } from "../src/server.mjs";
-import { opencodeCommand } from "../src/opencode-command.mjs";
+import { opencodeCommand, opencodeExec } from "../src/opencode-command.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 import { promptMasked, saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "../src/credentials.mjs";
 import { checkForUpdate, updateMessage } from "../src/update-check.mjs";
@@ -22,7 +22,7 @@ const opt = (name, dflt) => { const i = args.indexOf("--"+name); return i >= 0 ?
 const outFile = opt("out", join(process.cwd(), "multiprovider-orchestrator.json"));
 const mock = flag("mock");
 
-async function sh(file, a) { try { const { stdout } = await execFileP(file, a, { timeout: 15000 }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
+async function sh(file, a) { try { const c = file === "opencode.cmd" ? opencodeExec(a) : { file, args: a }; const { stdout } = await execFileP(c.file, c.args, { timeout: 15000, windowsHide: true }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
 async function detect() {
   const oc = await sh(opencodeCommand(), ["--version"]);
   const env = detectEnv();

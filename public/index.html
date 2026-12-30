@@ -33,6 +33,8 @@ button.sec{background:transparent;color:inherit;border:1px solid var(--b)}.row{d
 <label>Config JSON (senza credenziali)</label><textarea id="io" rows="10"></textarea>
 <pre id="out">Pronto.</pre></section>
 
+<div id="err" style="color:#f87171;white-space:pre-wrap"></div>
+<script>window.addEventListener("error",e=>{document.getElementById("err").textContent="Errore Web: "+(e.message||e.error);});window.addEventListener("unhandledrejection",e=>{document.getElementById("err").textContent="Errore Web: "+(e.reason?.message||e.reason);});</script>
 <script type="module">
 import { addProvider, addCascadeEntry, moveEntry, removeEntry, updateEntry, updateProvider, modelsForProvider, exportConfig } from "./ui-logic.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
@@ -48,6 +50,7 @@ async function loadDefs(){
   // demo seed
   for (const id of ["github-copilot","muse-api","ollama-cloud","ollama","claude-agent"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
   render();
+  try{ const r=await fetch("/api/opencode-auth"); connectedProviders=new Set((await r.json()).connected||[]); render(); }catch{}
   for (const p of state.providers) { await discover(p); render(); }
   state.tasks = { implementation:[{providerInstanceId:state.providers[0].instanceId,modelId:"mock-versatile",maxAttempts:1,estimatedCostUsd:.04},{providerInstanceId:state.providers[2].instanceId,modelId:"mock-glm:cloud",maxAttempts:1,estimatedCostUsd:.02},{providerInstanceId:state.providers[3].instanceId,modelId:"mock-local-32b",maxAttempts:1,estimatedCostUsd:0}],
     review:[{providerInstanceId:state.providers[2].instanceId,modelId:"mock-kimi:cloud",maxAttempts:1,estimatedCostUsd:.03}] };

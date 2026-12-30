@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { definitionById } from "./core.mjs";
-import { opencodeCommand } from "./opencode-command.mjs";
+import { opencodeExec } from "./opencode-command.mjs";
 import { enrichModels, loadPricingCatalog } from "./pricing.mjs";
 const execFileP = promisify(execFile);
 
@@ -60,7 +60,7 @@ export async function discoverModels(instance, opts = {}) {
     source = "mock (demo, not real account models)";
   } else if (def.discovery === "opencode-cli") {
     try {
-      const { stdout } = await execFileP(opencodeCommand(), ["models", def.opencodeProviderId], { timeout: 20000 });
+      const cmd = opencodeExec(["models", def.opencodeProviderId]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
       models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = `opencode models ${def.opencodeProviderId}`;
     } catch (e) {
       throw Object.assign(new Error(`OpenCode CLI discovery failed (${e.code || e.message}). Install OpenCode, /connect ${def.label}, then retry. No silent mock substitution.`), { status: e.code === "ENOENT" ? 503 : 502 });

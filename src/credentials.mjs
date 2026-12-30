@@ -8,6 +8,7 @@ import { appendFile, chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 const execFileP = promisify(execFile);
+import { opencodeExec } from "./opencode-command.mjs";
 const ENV_RE = /^[A-Z][A-Z0-9_]*$/;
 export function apiKeyStorageDescription(platform = process.platform) {
   if (platform === "win32") return "variabile ambiente utente Windows";
@@ -65,9 +66,10 @@ export function parseOpenCodeAuthList(text) {
   }
   return ids;
 }
-export async function detectOpenCodeConnectedProviders({ execImpl = execFileP, command = "opencode" } = {}) {
+export async function detectOpenCodeConnectedProviders({ execImpl = execFileP } = {}) {
   try {
-    const { stdout } = await execImpl(command, ["auth", "list"], { timeout: 15000 });
+    const cmd = opencodeExec(["auth", "list"]);
+    const { stdout } = await execImpl(cmd.file, cmd.args, { timeout: 15000, windowsHide: true });
     return parseOpenCodeAuthList(stdout);
   } catch { return new Set(); }
 }
