@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-30
+
+- Fix Windows test paths so the CLI test suite runs correctly on Windows.
+- First npm package publication completed; this patch validates npm Trusted Publishing through GitHub Actions.
+
+
 ## 0.1.0 — 2026-12-29
 
 - Prima release pubblica beta.

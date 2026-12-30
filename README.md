@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.0 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.1 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
