@@ -1,5 +1,5 @@
 ---
-description: docs — MultiProvider Orchestrator by 60s Tech (documentation)
+description: docs — scrivere documentazione — MultiProvider Orchestrator by 60s Tech (documentation)
 mode: subagent
 model: ollama/mock-glm:cloud
 permissions:

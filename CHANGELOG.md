@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.29
+- Interruttore per sessione: `/mpo on` attiva l'orchestrazione MPO, `/mpo off` ripristina agente e modello di prima, `/mpo` mostra lo stato. Le sessioni nuove partono con MPO spento e `orchestrator` non è più l'agente predefinito.
+- Barra di stato: mostra se MPO è davvero attivo nella sessione e gli agenti in esecuzione con modello e durata.
+- Barra laterale: cronologia di agenti e modelli usati nella sessione, subagenti compresi, con durata e totale per modello.
+- Fallback automatico: se il modello di un agente MPO fallisce (quota, troppe richieste, accesso, modello non disponibile, errore o nessuna risposta), la stessa richiesta prosegue con il modello successivo della cascata, fino a `maxFallbacks` cambi. Il modello fallito riposa per `cooldownSec`, poi torna primo. Avviso a schermo e cronologia nella barra laterale.
+- Gruppi: 4 catene di modelli e 4 agenti (Coordinamento, Analisi, Sviluppo, Revisione) invece di 8. "Personalizza un task" dà a un singolo task agente e catena propri. Le configurazioni precedenti restano valide: i task con la stessa catena del gruppo si uniscono da soli, per gli altri la pagina Web chiede quale tenere.
+- Avviso giornaliero: con OpenCode aperto MPO rilegge benchmark e prezzi ogni 24 ore e avvisa se per un gruppo c'è un modello nettamente migliore allo stesso costo o meno caro a pari qualità. Non cambia la configurazione e non ripete lo stesso avviso.
+- Guida PDF aggiornata: gruppi, uso in OpenCode, fallback reale e nuovo capitolo su come MPO rilegge benchmark e prezzi per suggerire il miglior compromesso. Lo script ora funziona anche su Windows.
+- Suggerimenti: indichi quanti modelli per gruppo (1-10) e quanto contano prezzo e qualità; MPO propone i migliori riconosciuti da OpenCode, almeno uno per provider. Qualità dagli indici Artificial Analysis pubblicati da OpenRouter, riletti ogni 24 ore, o stimata dai voti di Design Arena (~); non più dal nome del modello.
+- Orchestratore: fa da solo solo le letture semplici; per il resto delega solo agli agenti MPO (mai `explore` o `general` di OpenCode), così ogni task usa il modello configurato.
+- Configurazione globale: i vecchi file degli agenti MPO nella cartella utente, che avevano la precedenza e bloccavano i modelli scelti, vengono spostati in `.mpo-backups`. Il salvataggio globale non crea più `agent-pack`.
+- `/mpo usage`: pannello con i token usati da ogni task nella sessione (subagenti compresi), percentuale sul totale, ingresso, cache e uscita separati, modelli e costo. `/mpo usage all`: lo stesso su tutto lo storico di OpenCode, per tutti i progetti.
+- `/mpo costs`: per ogni task, quanto sarebbero costati gli stessi token con i modelli configurati, ai prezzi pubblicati dai provider (cache compresa).
+- Crediti: la barra di stato (una riga per account collegato) e la scheda di ogni provider nella pagina Web mostrano usato/totale per OpenRouter, GitHub Copilot e OpenCode Go con gli account già collegati. Verde, giallo dal 70%, arancione dal 90% con avviso, rosso al limite; soglie in `policy.usageThresholds`. Senza un totale comunicato non viene mostrata una percentuale.
+- Web: validazione e salvataggio mostrano un pannello con esito, problemi, modelli e passo successivo; messaggi in italiano.
+- Web: "+ Aggiungi fallback" aggiunge una riga visibile con un modello reale, anche per `orchestration`.
+- Provider OpenCode: oltre a `current-session` si può scegliere un modello OpenCode fisso (es. `big-pickle`).
+- "Prova modello" usa una cartella fissa: `opencode reload` non fallisce più con `Directory not found: ...mpo-model-test-*`.
+
 ## 0.1.28
 - Configurazione globale (cartella utente) ereditata da tutti i progetti, con configurazione propria opzionale per singolo progetto: scelta in Web e CLI (`--global` / `--project`).
 - Plugin: usa la cartella del progetto aperto, non quella in cui è partito il servizio OpenCode.

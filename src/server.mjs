@@ -2,18 +2,22 @@
 // only to the OS user environment/credentials file, never config or logs.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROVIDER_DEFINITIONS, TASK_TYPES, validateConfig, generateAgentPack } from "./core.mjs";
+import { PROVIDER_DEFINITIONS, TASK_TYPES, modelRefFor, validateConfig, generateAgentPack } from "./core.mjs";
+import { suggestTasks } from "./suggest.mjs";
 import { readConfig, writeConfigWithBackup } from "./setup.mjs";
 import { configTargets, locateConfig } from "./config-locate.mjs";
-import { ensureAgentPack } from "./agent-pack-install.mjs";
+import { ensureAgentPack, retireAgentFiles } from "./agent-pack-install.mjs";
 import { discoverModels, ModelCache } from "./discovery.mjs";
 import { checkConfigModels, listOpenCodeModels, testModel } from "./model-check.mjs";
 import { runOrchestration, mockAgentRunner } from "./orchestrator.mjs";
 import { checkForUpdate } from "./update-check.mjs";
 import { saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "./credentials.mjs";
-import { opencodeCommand } from "./opencode-command.mjs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { opencodeCommand, opencodeExec } from "./opencode-command.mjs";
+import { openCodeProvider, UsageRpc } from "./usage.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "./claude-code.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -22,6 +26,20 @@ const types = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/ja
 
 async function body(req) { let s = ""; for await (const c of req) { s += c; if (s.length > 1e6) throw new Error("body too large"); } return s ? JSON.parse(s) : {}; }
 function send(res, code, data, type = "application/json") { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(typeof data === "string" ? data : JSON.stringify(data)); }
+
+async function openCodeApi(...args) {
+  const c = opencodeExec(["api", ...args]); const { stdout } = await promisify(execFile)(c.file, c.args, { timeout: 25000, windowsHide: true });
+  return JSON.parse(stdout.slice(stdout.indexOf("{")));
+}
+// Asked to the running OpenCode service, so the account keys never reach this page.
+async function readUsage() {
+  const [remote, own] = await Promise.all([
+    openCodeApi("POST", `/api/rpc/${UsageRpc.id}/usage`, "-d", '{"input":{}}').catch(() => null),
+    openCodeApi("GET", "/api/experimental/usage/limits").then((r) => openCodeProvider(r.data)).catch(() => null),
+  ]);
+  const data = remote?.output;
+  return { ok: !!data?.providers, providers: [...(data?.providers || []), ...(own ? [own] : [])], thresholds: data?.thresholds };
+}
 
 export function createConfigServer() {
 let modelList = null, modelListAt = 0;
@@ -68,6 +86,7 @@ return createServer(async (req, res) => {
       return send(res, result.ok ? 200 : 502, { ...result, authGuidance: claudeAgentConnectGuidance() });
     }
     if (url.pathname === "/api/update-check" && req.method === "GET") return send(res, 200, await checkForUpdate({ force: url.searchParams.get("force") === "1" }));
+    if (url.pathname === "/api/usage" && req.method === "GET") return send(res, 200, await readUsage());
     if (url.pathname === "/api/opencode-auth" && req.method === "GET") {
       const mock = url.searchParams.get("mock") === "1";
       const connected = mock ? new Set(["github-copilot", "openrouter"]) : await detectOpenCodeConnectedProviders({ command: opencodeCommand() });
@@ -89,10 +108,37 @@ return createServer(async (req, res) => {
       const scope = url.searchParams.get("scope") === "project" ? "project" : "global";
       const outFile = configTargets()[scope];
       if (!outFile) return send(res, 400, { ok: false, error: "La cartella utente contiene solo la configurazione globale: apri mpo config dalla cartella del progetto." });
-      const written = writeConfigWithBackup(cfg, outFile);
+      const written = writeConfigWithBackup(cfg, outFile, { pack: scope === "project" });
       // Global agents are registered by the plugin at runtime: agent files belong to projects only.
       const pack = scope === "project" ? ensureAgentPack(process.cwd()) : { installed: [] };
-      return send(res, 200, { ok: true, scope, file: outFile, backup: written.backup || null, agentPackInstalled: pack.installed, models: checks.models });
+      if (scope === "global") retireAgentFiles(dirname(outFile));
+      return send(res, 200, { ok: true, scope, file: outFile, backup: written.backup || null, agentPackInstalled: pack.installed, models: checks.models, warnings: v.warnings });
+    }
+    if (url.pathname === "/api/suggest" && req.method === "POST") {
+      const { config, tasks, count, weight = 50, mock } = await body(req);
+      if (!Number.isInteger(count) || count < 1 || count > 10) return send(res, 400, { ok: false, error: "Indica da 1 a 10 modelli" });
+      if (!Number.isFinite(weight) || weight < 0 || weight > 100) return send(res, 400, { ok: false, error: "Il peso della qualità va da 0 a 100" });
+      const list = mock ? null : await openCodeModels(false), notes = [], providers = [];
+      if (list && !list.ok) notes.push("OpenCode non ha risposto: non so se riconosce tutti questi modelli");
+      for (const p of config.providers || []) {
+        const name = p.label || p.instanceId;
+        try {
+          const found = (await discoverModels(p, { mock: !!mock, cache })).models.filter(m => m.id !== "current-session");
+          // A model OpenCode does not list would only give errors.
+          const models = list?.ok ? found.filter(m => { const ref = modelRefFor(config, { providerInstanceId: p.instanceId, modelId: m.id }); return ref && list.refs.has(`${ref.providerID}/${ref.id}`); }) : found;
+          if (models.length) providers.push({ instanceId: p.instanceId, priority: p.priority, models });
+          else notes.push(`${name}: escluso, nessun modello riconosciuto da OpenCode`);
+        } catch (e) { notes.push(`${name}: escluso, modelli non leggibili (${e.message})`); }
+      }
+      const s = suggestTasks({ providers, tasks, count, weight, reviewerDifferentFromCoder: config.policy?.reviewerDifferentFromCoder !== false, coderProvider: config.tasks?.implementation?.[0]?.providerInstanceId });
+      if (s.leftOut.length) notes.push(`Hai più provider (${providers.length}) che modelli richiesti (${count}): in alcune catene resta fuori ${s.leftOut.join(", ")}. Per usarli tutti indica almeno ${providers.length}`);
+      const chosen = Object.values(s.tasks).flat().map(e => providers.find(p => p.instanceId === e.providerInstanceId).models.find(m => m.id === e.modelId));
+      if (chosen.some(m => !m.quality) && !mock) notes.push("Punteggi di qualità non raggiungibili ora: ordine stimato dal nome dei modelli");
+      else if (chosen.some(m => m.quality?.basis === "none")) notes.push("Dove leggi \"qualità n/d\" non esiste un punteggio pubblicato: quei modelli valgono come uno di fascia bassa");
+      if (chosen.some(m => m.quality?.basis === "estimated")) notes.push("Con ~ la qualità è stimata dai voti di Design Arena, perché manca l'indice Artificial Analysis");
+      const least = Math.min(...Object.values(s.tasks).map(t => t.length));
+      if (least < count) notes.push(`Disponibili solo ${least} modelli adatti invece di ${count}`);
+      return send(res, 200, { ok: Object.keys(s.tasks).length > 0, tasks: s.tasks, notes });
     }
     if (url.pathname === "/api/check-models" && req.method === "POST") { const { config, mock } = await body(req); return send(res, 200, { ok: true, ...await checkModels(config, { mock: !!mock }) }); }
     if (url.pathname === "/api/test-model" && req.method === "POST") { const { config, entry, mock } = await body(req); return send(res, 200, await testModel(config, entry, { mock: !!mock })); }

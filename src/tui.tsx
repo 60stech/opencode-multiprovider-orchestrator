@@ -1,49 +1,216 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui";
-import { createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { formatAdvice } from "./advice.mjs";
+import { buildHistory, formatDuration, totalsByModel } from "./history.mjs";
+import { isMpoActive } from "./mpo-command.mjs";
+import { DEFAULT_THRESHOLDS, formatUsage, formatUsageShort, mainMeter, openCodeProvider, usageBar, USAGE_COLORS, usageLevel, UsageRpc } from "./usage.mjs";
+import { formatPercent, formatSplit, formatTokens, allSessionIDs, compareCosts, readMessages, tokensByTask } from "./token-stats.mjs";
 import { checkForUpdate, updateMessage, CURRENT_VERSION } from "./update-check.mjs";
 
-// TUI entrypoint: statusbar indicator + update toast on session open.
+const ICONS = { orchestrator: "◈", planner: "◐", coder: "⌨", debugger: "⚠", reviewer: "◎", researcher: "⌕", tester: "✓", docs: "✎" };
+const icon = (agent) => ICONS[agent] || "◆";
+const HISTORY_ROWS = 10;
+
+// TUI entrypoint: MPO state and running agents under the prompt, history in the
+// session sidebar, update toast on session open.
 export default Plugin.define({
   id: "60stech.multiprovider-orchestrator.tui",
   async setup(ctx) {
     const [update, setUpdate] = createSignal(null);
-    const [active, setActive] = createSignal({});
     const [now, setNow] = createSignal(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    let notifiedFor = null;
-    const taskIcon = (agent="") => ({ orchestrator:"◈", planner:"◐", coder:"⌨", implementation:"⌨", debugger:"⚠", debugging:"⚠", reviewer:"◎", review:"◎", researcher:"⌕", research:"⌕", tester:"✓", testing:"✓", docs:"✎", documentation:"✎", gis:"⌖" }[String(agent).toLowerCase()] || "◆");
-    const status = () => {
-      const agents = Object.values(active());
-      return (<box flexDirection="column">
-        <text><span fg="#00d4ff">MPO-60stech </span><span fg="#22c55e">● attivo</span><span fg="#a78bfa"> v{CURRENT_VERSION}</span>{update()?.updateAvailable ? <span fg="#fb923c"> · update {update().latest} disponibile</span> : null}</text>
-        {agents.map(a => { const sec = Math.max(0, Math.floor(((a.running ? now() : a.endedAt || now()) - (a.startedAt || now())) / 1000)); const elapsed = `${String(Math.floor(sec/60)).padStart(2,"0")}:${String(sec%60).padStart(2,"0")}`; return <text><span fg="#f0abfc">  {taskIcon(a.agent)} {a.agent || "agente"}</span><span fg="#facc15"> · {a.providerID || "provider n/d"}/{a.modelID || "modello n/d"}</span>{a.running ? <span fg="#22c55e"> · in esecuzione {elapsed}</span> : <span fg="#94a3b8"> · in attesa {elapsed}</span>}</text>; })}
+    const data = ctx.data.session;
+    // The plugin runs once per folder: without this, calls reach the one of the user home.
+    const here = () => ({ location: { directory: ctx.location?.directory ?? process.cwd() } });
+    const isOn = (sessionID) => !!sessionID && isMpoActive(data.get(sessionID));
+
+    // Messages of subagent sessions are not loaded until asked for.
+    const requested = new Set();
+    const load = (id) => {
+      if (requested.has(id)) return;
+      requested.add(id);
+      data.message.sync(id).catch(() => requested.delete(id));
+    };
+    const history = (sessionID) => {
+      const family = createMemo(() => sessionID() ? data.family(data.root(sessionID())) : []);
+      createEffect(() => family().forEach(load));
+      return createMemo(() => {
+        const sessions = family().map((id) => ({ id, parentID: data.get(id)?.parentID, agent: data.get(id)?.agent, running: data.status(id) === "running", messages: data.message.list(id) }));
+        // Follow the clock only while something runs.
+        return buildHistory(sessions, sessions.some((s) => s.running) ? now() : 0);
+      });
+    };
+
+    // Limits of the connected accounts: the keys stay in the server plugin.
+    const [usage, setUsage] = createSignal(null);
+    const alerted = new Set();
+    const refreshUsage = async (force = false) => {
+      const [remote, own] = await Promise.all([
+        ctx.client.rpc(UsageRpc).usage({ force }, here()).catch(() => null),
+        ctx.client.experimental.usage.limits().then((r) => openCodeProvider(r.data)).catch(() => null),
+      ]);
+      if (!remote && !own) return;
+      const next = { thresholds: remote?.thresholds ?? DEFAULT_THRESHOLDS, providers: [...(remote?.providers ?? []), ...(own ? [own] : [])] };
+      setUsage(next);
+      for (const p of next.providers) for (const m of p.meters) {
+        const level = usageLevel(m, next.thresholds), key = `${p.id}/${m.label}`;
+        if (level !== "high" && level !== "full") { alerted.delete(key); alerted.delete(key + "/full"); continue; }
+        const id = level === "full" ? key + "/full" : key;
+        if (alerted.has(id)) continue;
+        alerted.add(id);
+        ctx.ui.toast.show({ title: level === "full" ? `${p.label}: limite raggiunto` : `${p.label}: limite quasi raggiunto`, message: `${m.label}: ${Math.round(m.percent)}% · ${formatUsage(m)}`, variant: level === "full" ? "error" : "warning", duration: 10000 });
+      }
+    };
+    const usageTimer = setInterval(() => refreshUsage().catch(() => {}), 5 * 60_000);
+    refreshUsage().catch(() => {});
+
+    // One line per connected account, with the meter closest to its limit.
+    const Credits = () => (<For each={usage()?.providers ?? []}>{(p) => {
+      const m = mainMeter(p), color = USAGE_COLORS[m ? usageLevel(m, usage().thresholds) : "none"], known = m && m.percent !== null;
+      return (<text wrapMode="none" truncate height={1}><span fg={color}>{known ? "●" : "○"} {short(p).padEnd(labelWidth())} {known ? `${usageBar(m.percent, 4)} ${Math.round(m.percent)}%` : ""}</span><span fg="#94a3b8"> {m ? formatUsageShort(m) : "limite n/d"}</span></text>);
+    }}</For>);
+    const short = (p) => p.label.replace("GitHub ", "");
+    const labelWidth = () => Math.max(...usage().providers.map((p) => short(p).length));
+
+    // `/mpo usage`: the command runs on the server, the panel opens where its session is on screen.
+    const cost = (v) => `$${v.toFixed(v > 0 && v < 0.01 ? 4 : 2).replace(".", ",")}`;
+    const showCosts = async (candidates) => {
+      const ids = await allSessionIDs(ctx.client);
+      const [messages, models] = await Promise.all([readMessages(ctx.client, ids), ctx.client.model.list()]);
+      const { rows: tasks, total } = tokensByTask(messages), { rows, unpriced } = compareCosts(tasks, candidates, models.data);
+      const lines = rows.reduce((n, r) => n + 3 + Math.min(5, r.options.length), 0);
+      ctx.ui.dialog.show(() => (
+        <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+          <text><b>MPO · Costi per task</b></text>
+          <text fg="#94a3b8">Stessi token con i modelli configurati · {ids.length} sessioni · esc chiude</text>
+          <text>Speso finora: <b>{cost(total.costUsd)}</b><span fg="#94a3b8"> per {formatTokens(total.tokens)} token</span></text>
+          <text> </text>
+          <scrollbox height={Math.min(lines, Math.max(8, (process.stdout.rows || 40) - 16))}>
+            <For each={rows} fallback={<text>Nessun token usato finora.</text>}>{(r) => (
+              <box flexDirection="column">
+                <text wrapMode="none"><span fg={r.mpo ? "#f0abfc" : "#94a3b8"}><b>{r.task}</b></span> {formatTokens(r.tokens)} · {r.replies} risposte · speso <b>{cost(r.costUsd)}</b></text>
+                <text wrapMode="none" fg="#94a3b8">  {formatSplit(r)}</text>
+                <For each={r.options.slice(0, 5)}>{(o) => (
+                  <text wrapMode="none"><span fg={o.costUsd < r.costUsd ? "#22c55e" : o.costUsd > r.costUsd ? "#fb923c" : "#94a3b8"}>  {cost(o.costUsd).padStart(8)}</span><span fg="#facc15"> {o.model}</span><span fg="#94a3b8">{o.free ? " gratis" : ""}</span></text>
+                )}</For>
+                <text> </text>
+              </box>
+            )}</For>
+          </scrollbox>
+          <Show when={unpriced.length}><text fg="#94a3b8">Senza listino, conta lo speso: {unpriced.join(", ")}</text></Show>
+          <text fg="#94a3b8">Stima: cache e qualità cambiano da modello a modello.</text>
+        </box>
+      ));
+    };
+    const showTokens = async (sessionID, view, candidates) => {
+      if (ctx.ui.router.current().sessionID !== sessionID) return;
+      const everything = view === "all";
+      try {
+        if (view === "costs") return await showCosts(candidates ?? []);
+        const ids = everything ? await allSessionIDs(ctx.client) : data.family(data.root(sessionID));
+        const { rows, total } = tokensByTask(await readMessages(ctx.client, ids));
+        const width = Math.max(6, ...rows.map((r) => r.task.length));
+        // Long lists scroll instead of leaving the screen; a model line may wrap.
+        const height = Math.min(rows.length * 4 + 2, Math.max(8, (process.stdout.rows || 40) - 14));
+        ctx.ui.dialog.show(() => (
+          <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+            <text><b>MPO · Token per task</b></text>
+            <text fg="#94a3b8">{everything ? `Tutto lo storico: ${ids.length} sessioni` : "Questa sessione e i suoi subagenti"} · esc chiude</text>
+            <text> </text>
+            <Show when={rows.length} fallback={<text>Nessun token usato finora.</text>}>
+              <text><b>{"Totale".padEnd(width)}</b> {formatTokens(total.tokens)} token · {cost(total.costUsd)}</text>
+              <text fg="#94a3b8">{formatSplit(total)}</text>
+              <text> </text>
+              <scrollbox height={height}>
+                <For each={rows}>{(r) => (
+                  <box flexDirection="column">
+                    <text wrapMode="none"><span fg={r.mpo ? "#f0abfc" : "#94a3b8"}>{r.task.padEnd(width)}</span><span fg="#00d4ff"> {usageBar(r.percent)} {formatPercent(r.percent).padStart(6)}</span> {formatTokens(r.tokens).padStart(7)}<span fg="#94a3b8"> {cost(r.costUsd)}</span></text>
+                    <text wrapMode="none" fg="#94a3b8">  {formatSplit(r)}</text>
+                    <text fg="#facc15">  {r.models.join(", ")}</text>
+                  </box>
+                )}</For>
+                <Show when={!everything}><text fg="#94a3b8">Tutto lo storico: /mpo usage all</text></Show>
+              </scrollbox>
+            </Show>
+          </box>
+        ));
+      } catch (e) { ctx.ui.toast.show({ title: "MPO", message: `Statistiche non leggibili: ${e?.message || e}`, variant: "error", duration: 8000 }); }
+    };
+
+    const Footer = (props) => {
+      const running = history(() => props.sessionID);
+      return (<box flexDirection="column" flexShrink={0} minWidth={usage() ? 37 : 0}>
+        <text>
+          <span fg="#00d4ff">MPO-60stech </span>
+          {isOn(props.sessionID) ? <span fg="#22c55e">● attivo</span> : <span fg="#94a3b8">○ spento · /mpo on</span>}
+          <span fg="#a78bfa"> v{CURRENT_VERSION}</span>
+          {update()?.updateAvailable ? <span fg="#fb923c"> · update {update().latest} disponibile</span> : ""}
+        </text>
+        <For each={running().filter((r) => r.running)}>{(r) => (
+          <text><span fg="#f0abfc">  {icon(r.agent)} {r.agent}</span><span fg="#facc15"> · {r.model}</span><span fg="#22c55e"> · {formatDuration(r.durationMs)}</span></text>
+        )}</For>
+        <Credits />
       </box>);
     };
-    const removeActive = (event) => {
-      const d = event?.data || event?.properties || event || {};
-      const key = d.sessionID || d.sessionId || d.info?.id || d.session?.id || d.agent || d.agentID;
-      if (key) setActive(prev => { const next = { ...prev }; delete next[key]; return next; });
+
+    // Model changes made after an error: stored by the server plugin, then followed live.
+    const [fallbacks, setFallbacks] = createSignal([]);
+    const asked = new Set();
+    const loadFallbacks = async (ids) => {
+      const missing = ids.filter((id) => !asked.has(id));
+      if (!missing.length) return;
+      missing.forEach((id) => asked.add(id));
+      try {
+        const { items } = await ctx.client.rpc(UsageRpc).fallbacks({ sessionIDs: missing });
+        const key = (f) => `${f.sessionID}/${f.at}`;
+        setFallbacks((old) => [...new Map([...old, ...items].map((f) => [key(f), f])).values()].sort((a, b) => a.at - b.at));
+      } catch { missing.forEach((id) => asked.delete(id)); }
     };
-    const captureActive = (event, running) => {
-      const d = event?.data || event?.properties || event || {};
-      const sessionID = d.sessionID || d.sessionId || d.info?.id || d.session?.id;
-      const session = sessionID ? ctx.data.session.get(sessionID) : null;
-      const current = ctx.ui.model.current();
-      const key = sessionID || d.agent || d.agentID || "default";
-      setActive(prev => ({ ...prev, [key]: {
-        agent: d.agent || d.agentID || session?.agent || session?.agentID || prev[key]?.agent || "agente",
-        providerID: d.providerID || d.model?.providerID || session?.model?.providerID || current?.providerID || prev[key]?.providerID,
-        modelID: d.modelID || d.model?.modelID || d.model?.id || session?.model?.modelID || session?.model?.id || current?.modelID || prev[key]?.modelID,
-        running,
-        startedAt: running && !prev[key]?.running ? Date.now() : prev[key]?.startedAt || Date.now(),
-        endedAt: running ? null : Date.now(),
-      } }));
+    const onFallback = (item) => {
+      setFallbacks((old) => [...old.filter((f) => f.sessionID !== item.sessionID || f.at !== item.at), item]);
+      const current = ctx.ui.router.current().sessionID;
+      if (!current || !data.family(data.root(current)).includes(item.sessionID)) return;
+      ctx.ui.toast.show({ title: `MPO: ${item.agent} cambia modello`, message: `${item.from}: ${item.reason}. Continua con ${item.to}`, variant: "warning", duration: 8000 });
     };
+
+    const Sidebar = (props) => {
+      const rows = history(() => props.sessionID);
+      const family = createMemo(() => props.sessionID ? data.family(data.root(props.sessionID)) : []);
+      createEffect(() => { loadFallbacks(family()); });
+      const changes = createMemo(() => fallbacks().filter((f) => family().includes(f.sessionID)).slice(-5));
+      return (<Show when={rows().length}>
+        <box flexDirection="column">
+          <text><b>MPO · Cronologia modelli</b></text>
+          <Show when={rows().length > HISTORY_ROWS}><text fg="#94a3b8">… {rows().length - HISTORY_ROWS} precedenti</text></Show>
+          <For each={rows().slice(-HISTORY_ROWS)}>{(r) => (
+            <box flexDirection="column">
+              <text><span fg={r.failed ? "#f87171" : r.running ? "#22c55e" : "#94a3b8"}>{r.failed ? "✗" : r.running ? "●" : "✓"}</span><span fg="#f0abfc"> {icon(r.agent)} {r.agent}</span><span fg="#22c55e"> {formatDuration(r.durationMs)}</span></text>
+              <text fg="#facc15">    {r.model}</text>
+            </box>
+          )}</For>
+          <Show when={changes().length}>
+            <text><b>Cambi di modello</b></text>
+            <For each={changes()}>{(f) => (<box flexDirection="column">
+              <text><span fg="#fb923c">↪ {f.agent}</span><span fg="#94a3b8"> · {f.reason}</span></text>
+              <text fg="#94a3b8">    da {f.from}</text>
+              <text fg="#facc15">    a {f.to}</text>
+            </box>)}</For>
+          </Show>
+          <text><b>Totale per modello</b></text>
+          <For each={totalsByModel(rows())}>{(t) => (
+            <text><span fg="#22c55e">{formatDuration(t.durationMs)}</span><span fg="#facc15"> {t.model}</span></text>
+          )}</For>
+        </box>
+      </Show>);
+    };
+
     const cleanups = [
-      ctx.ui.slot({ append: "home.footer.status", render: () => status() }),
-      ctx.ui.slot({ append: "prompt.footer.status", render: () => status() }),
+      ctx.ui.slot({ append: "home.footer.status", render: () => <Footer /> }),
+      ctx.ui.slot({ append: "prompt.footer.status", render: (input) => <Footer sessionID={input.sessionID} /> }),
+      ctx.ui.slot({ append: "sidebar.content", render: (input) => <Sidebar sessionID={input.sessionID} /> }),
     ];
+    let notifiedFor = null;
     const notify = async () => {
       const u = await checkForUpdate();
       setUpdate(u);
@@ -56,18 +223,16 @@ export default Plugin.define({
         duration: 12000,
       });
     };
-    const offs = [
-      ctx.data.on("session.created", (e) => { captureActive(e, false); notify().catch(() => {}); }),
-      ctx.data.on("session.agent.selected", (e) => captureActive(e, false)),
-      ctx.data.on("session.model.selected", (e) => captureActive(e, false)),
-      ctx.data.on("session.execution.started", (e) => captureActive(e, true)),
-      ctx.data.on("session.step.started", (e) => captureActive(e, true)),
-      ctx.data.on("session.execution.succeeded", (e) => removeActive(e)),
-      ctx.data.on("session.execution.failed", (e) => removeActive(e)),
-      ctx.data.on("session.execution.interrupted", (e) => removeActive(e)),
-      ctx.data.on("session.idle", (e) => removeActive(e)),
-    ];
+    // Better or cheaper models found by the daily check: a warning, nothing else.
+    const warnAdvice = async () => {
+      const { id, items } = await ctx.client.rpc(UsageRpc).advice({}, here());
+      if (!items.length) return;
+      ctx.ui.toast.show({ title: "MPO: modelli più convenienti", message: formatAdvice(items), variant: "warning", duration: 20000 });
+      await ctx.client.rpc(UsageRpc).advice({ seen: id }, here());
+    };
+    warnAdvice().catch(() => {});
+    const offs = [ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
     notify().catch(() => {});
-    return () => { clearInterval(timer); for (const off of offs) try { off?.(); } catch {} for (const c of cleanups) try { c?.(); } catch {} };
+    return () => { clearInterval(timer); clearInterval(usageTimer); for (const off of [...offs, ...cleanups]) try { off?.(); } catch {} };
   },
 });

@@ -1,5 +1,5 @@
 ---
-description: coder — MultiProvider Orchestrator by 60s Tech (implementation)
+description: coder — scrivere o modificare codice — MultiProvider Orchestrator by 60s Tech (implementation)
 mode: subagent
 model: github-copilot/mock-versatile
 permissions:
@@ -11,7 +11,7 @@ permissions:
     effect: ask
 ---
 
-Implementazione minima, diff piccolo, test mirati. Se limite/quota: fermati e riporta, l'orchestratore passa al fallback.
+Implementazione minima, diff piccolo, test mirati.
 
 Cascata configurata per implementation (fallback gestito da MultiProvider Orchestrator, non dal prompt):
 1. github-copilot-1/mock-versatile

@@ -67,3 +67,11 @@ Rigenerazione: `python3 generate-guide-images.py`
 ### Web 7 — Claude Agent integrato
 ![Interfaccia Web con provider integrato claude-agent assente e pulsanti aggiorna OpenCode con conferma, comando manuale e salta](web-07-claude-agent-integrato.png)
 *Didascalia: In Web vedi stato provider integrato e pulsanti: aggiorna OpenCode con conferma, comando manuale o salta. Se il provider è presente ma manca Claude Code, il pulsante diventa installazione guidata del prerequisito.*
+
+### Web 8 — Gruppi e modelli suggeriti
+![Pagina Web con numero di modelli da suggerire, cursore Prezzo/Qualità, gruppo Sviluppo e la sua catena](web-08-gruppi-e-suggerimenti.png)
+*Didascalia: schermata reale del 30/12/2026. Sostituisce la vista per singolo task dell'immagine Web 4.*
+
+### Web 9 — Pannello dei modelli suggeriti
+![Pannello con i modelli proposti per ogni gruppo, prezzo, costo stimato e qualità](web-09-modelli-suggeriti.png)
+*Didascalia: schermata reale del 30/12/2026, prezzi e punteggi cambiano. Web 8 e 9 non sono create da `generate-guide-images.py`.*

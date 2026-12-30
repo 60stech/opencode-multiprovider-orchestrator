@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.6 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.29 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -97,6 +97,8 @@ Il wizard fa tutto lui, domande minime:
 5. cascate per task precompilate, anteprima + diff, conferma;
 6. scrive config + agent-pack con **backup automatico** (rollback: `mpo rollback`), niente edit manuale JSON.
 
+**Attivare MPO:** ogni sessione parte con MPO spento. `/mpo on` lo attiva: da quel momento ogni messaggio passa dall'orchestrazione configurata. `/mpo off` lo spegne e ripristina agente e modello di prima; `/mpo usage` mostra i token usati da ogni task con la percentuale sul totale, `/mpo usage all` fa lo stesso su tutto lo storico; `/mpo costs` confronta la spesa di ogni task con i prezzi dei modelli configurati; `/mpo` mostra lo stato. Sotto il prompt vedi gli agenti in esecuzione con modello e durata; nella barra laterale la cronologia della sessione, con il totale per modello.
+
 **Globale o per progetto:** la configurazione globale sta nella cartella utente e vale per tutti i progetti. Per personalizzarne uno, avvia `mpo config --project` dalla sua cartella (o scegli "Solo questo progetto" nella Web): quella del progetto sostituisce per intero la globale. Senza configurazione propria il progetto eredita la globale. Dopo ogni modifica: `opencode reload`.
 
 Alla fine, nel progetto da PowerShell: `opencode`. Controlli: `mpo doctor` · `mpo test`.
@@ -127,6 +129,8 @@ Muse OAuth · Muse API (Meta Model API, MODEL_API_KEY) · ChatGPT Plus/Pro OAuth
 
 API key: se provider già connesso in OpenCode (`opencode auth list`), config lo mostra e non chiede chiave. Altrimenti CLI chiede chiave mascherata / Web campo password; salvataggio in variabile ambiente utente Windows, su Linux/macOS `~/.config/opencode-multiprovider-orchestrator/credentials.env` 0600 caricata da profilo shell. Mai in config/log.
 
+**Gruppi e modelli suggeriti.** Si configurano 4 gruppi, ognuno con un agente e una catena di modelli: Coordinamento (`orchestrator`), Analisi (`researcher`: ricerca e piani), Sviluppo (`coder`: codice, errori, test, documentazione), Revisione (`reviewer`). "Personalizza un task" dà a un singolo task agente e catena propri. "Suggerisci per tutti" propone il numero di modelli indicato, almeno uno per provider, tra quelli riconosciuti da OpenCode; il cursore decide quanto contano prezzo e qualità. Qualità: indici Artificial Analysis pubblicati da OpenRouter, riletti ogni 24 ore; `~` indica una stima dai voti di Design Arena, `n/d` nessun punteggio. Con OpenCode aperto MPO ripete il controllo ogni 24 ore e mostra un avviso se trova un modello più conveniente: non cambia mai la configurazione da solo.
+
 Prezzi modelli: dopo discovery CLI/Web mostrano prezzo input/output per 1M token, costo task stimato e modello consigliato per task con `(*)`; fonte Models.dev (cache 24h) più prezzi noti provider, `n/d` se non verificabile. Github Copilot Free `auto` non espone prezzo modello e consuma crediti piano; locale costo marginale 0.
 
 Discovery modelli: `opencode models <provider>` (account reale), endpoint OpenAI-compatible `/models`, Ollama locale `/api/tags` (per piano mensile signin filtra modelli `:cloud`), diretto Ollama `https://ollama.com/api/tags`, mock dichiarato. Cache con timestamp; se discovery fallisce, errore chiaro, **nessuna sostituzione mock silenziosa**.
@@ -141,8 +145,8 @@ Discovery modelli: `opencode models <provider>` (account reale), endpoint OpenAI
 - `docs/opencode-verification.md` — cosa è reale/documentato vs mock, fonti ufficiali.
 
 ## Limiti onesti
-- Fallback **testato nel runtime esterno con mock**, non ancora dentro una sessione OpenCode reale. L'hook `retry` V2 documentato decide retry/delay ma non espone cambio modello: integrazione in-session da provare su versione installata (kill criteria proposta).
-- Discovery reale implementata, non provata con account Christian (nessuna credenziale usata nel prototipo).
+- Fallback provato dentro OpenCode 2.7 con un errore 429 reale; gli altri errori sono stati simulati. Il budget in dollari vale solo nella simulazione: in OpenCode non blocca la spesa.
+- Lettura dei modelli provata con Copilot, OpenRouter e OpenCode; gli altri provider sono da verificare.
 - Costi/crediti sono stime configurate finché non collegati a usage reale provider. Status bar/dashboard deve mostrare per Ollama **crediti inclusi piano mensile** e reset quando disponibili, altrimenti `n/d`, mai presentarli come saldo API pay-as-you-go.
 - Adapter `opencode run` costruisce argv; esecuzione reale opt-in dopo verifica `opencode run --help`.
 

@@ -1,7 +1,7 @@
 // Deterministic orchestrator runtime (plugin side).
 // The LLM "orchestrator agent" may propose/classify, but THIS runtime owns:
 // routing, cascade/fallback, budgets, state, verification gates and merge. No prompt/code in logs.
-import { executeCascade, CooldownStore, sanitizeEvent } from "./core.mjs";
+import { agentFor, cascadeFor, executeCascade, CooldownStore, sanitizeEvent } from "./core.mjs";
 import { switchToAccount } from "./accounts.mjs";
 import { opencodeCommand } from "./opencode-command.mjs";
 
@@ -32,9 +32,10 @@ const PIPELINES = {
 };
 const AGENT_TASK = { orchestrator: "orchestration", planner: "planning", coder: "implementation", debugger: "debugging", reviewer: "review", researcher: "research", tester: "testing", docs: "documentation" };
 
-export function planDelegation(request, hint) {
+/** With a configuration the steps name the agents it really creates; without, one per task. */
+export function planDelegation(request, hint, config = null) {
   const kind = classifyRequest(request, hint);
-  const groups = (PIPELINES[kind] || PIPELINES.question).map(g => g.map(agent => ({ agent, taskType: AGENT_TASK[agent] })));
+  const groups = (PIPELINES[kind] || PIPELINES.question).map(g => g.map(agent => ({ agent: config ? agentFor(config, AGENT_TASK[agent]) : agent, taskType: AGENT_TASK[agent] })));
   return { kind, groups, parallelRule: "parallel only inside a group (independent, read-mostly); writers are single per group" };
 }
 
@@ -73,14 +74,14 @@ export function synthesize({ kind, steps, conflicts }) {
  * instruction/context are passed to the agent only; never logged.
  */
 export async function runOrchestration({ id = `task-${Date.now()}`, request, kind: hint, config, agentRunner, policy = {}, accountSwitcher = switchToAccount }) {
-  const plan = planDelegation(request, hint);
+  const plan = planDelegation(request, hint, config);
   const cooldown = new CooldownStore();
   const events = [], steps = [];
   let spentUsd = 0;
-  const mergedPolicy = { maxFallbacks: 2, budgetUsd: config.policy?.budgetUsd, ...policy };
+  const mergedPolicy = { maxFallbacks: config.policy?.maxFallbacks ?? 2, budgetUsd: config.policy?.budgetUsd, ...policy };
 
   async function runStep({ agent, taskType }) {
-    const cascade = config.tasks?.[taskType] || [];
+    const cascade = cascadeFor(config, taskType);
     if (!cascade.length) return { agent, taskType, status: "blocked", summary: `Nessuna cascata configurata per ${taskType}`, filesChanged: [], tests: [], findings: [] };
     const context = steps.map(s => ({ agent: s.agent, summary: s.summary, filesChanged: s.filesChanged || [] }));
     const out = await executeCascade({
@@ -110,8 +111,8 @@ export async function runOrchestration({ id = `task-${Date.now()}`, request, kin
   let tests = steps.flatMap(s => s.tests || []);
   if (tests.some(t => !t.passed) && policy.repairOnce && plan.kind !== "research") {
     events.push(sanitizeEvent({ type: "repair_loop", task: plan.kind }));
-    steps.push(await runStep({ agent: "coder", taskType: "implementation" }));
-    steps.push(await runStep({ agent: "tester", taskType: "testing" }));
+    steps.push(await runStep({ agent: agentFor(config, "implementation"), taskType: "implementation" }));
+    steps.push(await runStep({ agent: agentFor(config, "testing"), taskType: "testing" }));
     tests = steps.flatMap(s => s.tests || []);
   }
 
@@ -134,8 +135,8 @@ export function mockAgentRunner({ failFirst = {} } = {}) {
   return async ({ agent, taskType, entry }) => {
     if (failFirst[taskType] && !seen.has(taskType)) { seen.add(taskType); throw Object.assign(new Error("rate limit"), { status: 429 }); }
     return { status: "ok", summary: `${agent} completato via ${entry.providerInstanceId}/${entry.modelId} (mock)`,
-      filesChanged: agent === "coder" || agent === "debugger" ? ["src/example.mjs"] : agent === "docs" ? ["README.md"] : [],
-      tests: agent === "tester" ? [{ name: "mock-test", passed: true }] : [],
-      findings: agent === "reviewer" ? [{ severity: "low", title: "Mock finding" }] : [], costUsd: entry.estimatedCostUsd ?? 0.01 };
+      filesChanged: ["implementation", "debugging"].includes(taskType) ? ["src/example.mjs"] : taskType === "documentation" ? ["README.md"] : [],
+      tests: taskType === "testing" ? [{ name: "mock-test", passed: true }] : [],
+      findings: taskType === "review" ? [{ severity: "low", title: "Mock finding" }] : [], costUsd: entry.estimatedCostUsd ?? 0.01 };
   };
 }

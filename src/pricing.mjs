@@ -27,6 +27,67 @@ export const TASK_PROFILES = {
   documentation: { inputTokens: 20000, outputTokens: 5000, quality: 0.45, cost: 0.55 },
 };
 const norm = s => String(s || "").toLowerCase().replace(/[._]/g, "-");
+/** Same model under another name: vendor prefix, free, dated or "latest" variants. */
+export const modelFamily = id => String(id || "").toLowerCase().replace(/^.*\//, "").replace(/:.*$/, "").replace(/-(free|latest|preview)$/, "").replace(/-\d{4,8}$/, "").replace(/[._]/g, "-");
+
+// Published quality scores: Artificial Analysis indexes, which OpenRouter lists without a key.
+export const BENCHMARKS_URL = "https://openrouter.ai/api/v1/models";
+export const BENCHMARK_SOURCE = "Artificial Analysis, via OpenRouter";
+const CODE_TASKS = new Set(["implementation", "debugging", "testing", "review"]);
+let benchmarkCache = null;
+const mean = values => { const n = values.filter(Number.isFinite); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null; };
+const elo = m => mean((m.benchmarks?.design_arena || []).filter(x => x.arena === "models").map(x => x.elo));
+/** Line through the models both sources score; null when they are too few or do not agree. */
+function fitElo(pairs) {
+  if (pairs.length < 15) return null;
+  const mx = mean(pairs.map(p => p[0])), my = mean(pairs.map(p => p[1]));
+  let xy = 0, xx = 0, yy = 0;
+  for (const [x, y] of pairs) { xy += (x - mx) * (y - my); xx += (x - mx) ** 2; yy += (y - my) ** 2; }
+  return xx && yy && xy / Math.sqrt(xx * yy) >= 0.7 ? x => my + xy / xx * (x - mx) : null;
+}
+/** Scores 0-100, where 100 is the best model published today. */
+export function parseBenchmarks(json, readAt = Date.now()) {
+  const list = json?.data || [], raw = new Map(), byId = new Map(list.map(m => [m.id, m]));
+  const indexes = m => { const a = m?.benchmarks?.artificial_analysis; return Number.isFinite(a?.intelligence_index) ? a : null; };
+  // One pair per model: free, batch and similar variants repeat the same scores.
+  const fromElo = fitElo([...new Map(list.filter(m => indexes(m) && elo(m)).map(m => [modelFamily(m.id), [elo(m), indexes(m).intelligence_index]])).values()]);
+  const scoreOf = m => {
+    const a = indexes(m);
+    if (a) return { general: a.intelligence_index, code: mean([a.intelligence_index, a.engineering_index, a.coding_agent_index]), basis: "published" };
+    const e = m && fromElo ? elo(m) : null, value = e == null ? null : Math.max(0, fromElo(e));
+    return value == null ? null : { general: value, code: value, basis: "estimated" };
+  };
+  for (const m of list) {
+    const value = scoreOf(m) || scoreOf(byId.get(m.alias_target?.slug));
+    if (!value) continue;
+    raw.set(norm(m.id), value);
+    // For the bare name a published score wins, then the undated release.
+    const family = modelFamily(m.id), old = raw.get(family), undated = norm(m.id).replace(/:.*$/, "").endsWith("/" + family);
+    if (!old || (old.basis === value.basis ? undated : value.basis === "published")) raw.set(family, value);
+  }
+  if (!raw.size) return null;
+  const top = k => Math.max(...[...raw.values()].map(v => v[k])), general = top("general"), code = top("code");
+  const scores = new Map([...raw].map(([id, v]) => [id, { general: Math.round(v.general / general * 100), code: Math.round(v.code / code * 100), basis: v.basis }]));
+  const quarter = k => [...scores.values()].map(v => v[k]).sort((a, b) => a - b)[Math.floor(scores.size / 4)];
+  return { scores, unknown: { general: quarter("general"), code: quarter("code"), basis: "none" }, readAt };
+}
+/** Read again every 24 hours. `store` ({ read, write }) keeps the last answer for when OpenRouter is unreachable. */
+export async function loadBenchmarks({ fetchImpl = fetch, now = Date.now(), store = null } = {}) {
+  if (!benchmarkCache && store) { try { const saved = store.read(); if (saved?.scores) benchmarkCache = { ...saved, scores: new Map(saved.scores) }; } catch {} }
+  if (benchmarkCache && now - benchmarkCache.readAt < DAY) return benchmarkCache;
+  try {
+    const r = await fetchImpl(BENCHMARKS_URL, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`OpenRouter HTTP ${r.status}`);
+    const data = parseBenchmarks(await r.json(), now);
+    if (data) { benchmarkCache = data; try { store?.write({ ...data, scores: [...data.scores] }); } catch {} }
+  } catch {}
+  return benchmarkCache;
+}
+/** Models without a published score get a low one (first quarter), never an invented rank. */
+export function addQuality(models, benchmarks) {
+  if (!benchmarks) return models;
+  return models.map(m => { const found = benchmarks.scores.get(norm(m.id)) || benchmarks.scores.get(modelFamily(m.id)); return { ...m, quality: { ...(found || benchmarks.unknown) } }; });
+}
 function catalogModel(catalog, definitionId, modelId) {
   if (!catalog) return null;
   const wanted = norm(modelId).replace(/:cloud$/, "");
@@ -76,29 +137,43 @@ export function estimateTaskCostUsd(model, task = "implementation") {
   const t = TASK_PROFILES[task] || TASK_PROFILES.implementation;
   return (t.inputTokens * p.input + t.outputTokens * p.output) / 1_000_000;
 }
-function qualityScore(model) {
+function qualityScore(model, task) {
+  if (model.quality) return model.quality[CODE_TASKS.has(task) ? "code" : "general"];
+  // Scores not reachable: rough guess from the name.
   const id = norm(model.id); let q = 50;
-  if (/(opus|wonder|astra|fable|sol)/.test(id)) q = 95;
+  if (/(opus|wonder|astra|fable|(^|[-/])sol(-|:|$))/.test(id)) q = 95;
   else if (/(sonnet|gpt-5|gpt-6|kimi-k3|glm-5|deepseek-v4|qwen3.*coder|codex)/.test(id)) q = 85;
   else if (/(spark|versatile|large|pro|32b|30b|27b)/.test(id)) q = 75;
   else if (/(haiku|flash|mini|ember|light|small|8b|7b|3b|1\.5b)/.test(id)) q = 45;
+  // The small member of a strong family is not the strong one.
+  if (q > 65 && /(^|[-/])(flash|mini|nano|lite|small|light|haiku)(-|:|$)/.test(id)) q = 65;
   if (model.capabilities?.reasoning) q += 5;
   if (model.capabilities?.toolCall) q += 3;
   if ((model.capabilities?.context || 0) >= 200000) q += 3;
   return Math.min(q, 100);
 }
-export function recommendModel(models, task = "implementation", preset = "bilanciato") {
-  if (!models?.length) return null;
-  const profile = TASK_PROFILES[task] || TASK_PROFILES.implementation;
-  let qw = profile.quality, cw = profile.cost;
-  if (preset === "risparmio" || preset === "locale") { qw -= 0.2; cw += 0.2; }
-  if (preset === "qualita") { qw += 0.15; cw -= 0.15; }
-  const scored = models.map(model => {
-    const cost = estimateTaskCostUsd(model, task);
+const PRESET_WEIGHT = { risparmio: 25, locale: 25, bilanciato: 50, qualita: 75 };
+/** weight 0-100: 0 looks at price only, 100 at quality only, 50 is the balance suited to the task. */
+function qualityShare(task, weight) {
+  // Half and half in the middle; plans and reviews lean a little towards quality, documentation towards price.
+  const base = 0.5 + ((TASK_PROFILES[task] || TASK_PROFILES.implementation).quality - 0.7) * 0.3;
+  return weight <= 50 ? base * weight / 50 : base + (1 - base) * (weight - 50) / 50;
+}
+/** Best first: [{ model, score, quality }]. `weight`: 0-100 or a preset name. */
+export function rankModels(models, task = "implementation", weight = 50) {
+  const share = qualityShare(task, PRESET_WEIGHT[weight] ?? (Number.isFinite(weight) ? weight : 50));
+  return (models || []).map(model => {
+    const cost = estimateTaskCostUsd(model, task), quality = qualityScore(model, task);
     const costScore = cost == null ? 35 : Math.max(0, 100 - Math.log10(cost * 1000 + 1) * 35);
-    return { model, score: qualityScore(model) * qw + costScore * cw, cost };
+    // The last term only settles ties, e.g. between free models when price alone counts.
+    return { model, quality, cost, score: quality * share + costScore * (1 - share) + (quality + costScore) * 1e-4 };
   }).sort((a, b) => b.score - a.score);
-  return scored[0].model;
+}
+export function recommendModel(models, task, weight) { return rankModels(models, task, weight)[0]?.model ?? null; }
+export function formatQuality(model, task = "implementation") {
+  if (!model?.quality) return "";
+  const { basis } = model.quality;
+  return basis === "none" ? " · qualità n/d" : ` · qualità ${basis === "estimated" ? "~" : ""}${qualityScore(model, task)}/100`;
 }
 export function formatPrice(model) {
   const p = model?.pricing;
@@ -109,5 +184,5 @@ export function formatPrice(model) {
 export function formatModelLabel(model, { recommended = false, task = "implementation" } = {}) {
   const cost = estimateTaskCostUsd(model, task);
   const costText = cost == null ? "" : ` · task stimato ${cost.toLocaleString("it-IT", { style: "currency", currency: "USD", maximumFractionDigits: 3 })}`;
-  return `${model.id}${recommended ? " (*)" : ""} — ${formatPrice(model)}${costText}`;
+  return `${model.id}${recommended ? " (*)" : ""} — ${formatPrice(model)}${costText}${formatQuality(model, task)}`;
 }
