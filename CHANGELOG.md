@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.22
+- Cooldown minimo 5 minuti provider/modello fallito, saltato nelle chiamate successive.
+
 ## 0.1.21
 - Fallback finale OpenCode current-session automatico al salvataggio, nascosto nei task Web.
 
