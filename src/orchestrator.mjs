@@ -2,6 +2,7 @@
 // The LLM "orchestrator agent" may propose/classify, but THIS runtime owns:
 // routing, cascade/fallback, budgets, state, verification gates and merge. No prompt/code in logs.
 import { executeCascade, CooldownStore, sanitizeEvent } from "./core.mjs";
+import { switchToAccount } from "./accounts.mjs";
 import { opencodeCommand } from "./opencode-command.mjs";
 
 export const TASK_CONTRACT = {
@@ -72,7 +73,7 @@ export function synthesize({ kind, steps, conflicts }) {
  * agentRunner({agent, taskType, entry, instruction, context}) -> stepResult (may throw provider errors for fallback)
  * instruction/context are passed to the agent only; never logged.
  */
-export async function runOrchestration({ id = `task-${Date.now()}`, request, kind: hint, config, agentRunner, policy = {} }) {
+export async function runOrchestration({ id = `task-${Date.now()}`, request, kind: hint, config, agentRunner, policy = {}, accountSwitcher = switchToAccount }) {
   const plan = planDelegation(request, hint);
   const cooldown = new CooldownStore();
   const events = [], steps = [];
@@ -87,6 +88,8 @@ export async function runOrchestration({ id = `task-${Date.now()}`, request, kin
       task: taskType, cascade, policy: { ...mergedPolicy, budgetUsd: mergedPolicy.budgetUsd == null ? undefined : mergedPolicy.budgetUsd - spentUsd },
       cooldown, log: events,
       runner: async (entry) => {
+        const instance = (config.providers || []).find(p => p.instanceId === entry.providerInstanceId);
+        if (instance?.accountLabel) { const sw = await accountSwitcher(instance); events.push(sanitizeEvent({ type: "account_switch", task: taskType, provider: entry.providerInstanceId, account: instance.accountLabel, switched: !!sw?.switched })); }
         const r = await agentRunner({ agent, taskType, entry, instruction: request, context });
         const errs = validateStepResult(r);
         if (errs.length) throw Object.assign(new Error(`invalid step result: ${errs.join(",")}`), { status: 422 });

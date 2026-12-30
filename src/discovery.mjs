@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { definitionById } from "./core.mjs";
+import { switchToAccount } from "./accounts.mjs";
 import { opencodeExec } from "./opencode-command.mjs";
 import { enrichModels, loadPricingCatalog } from "./pricing.mjs";
 const execFileP = promisify(execFile);
@@ -60,6 +61,7 @@ export async function discoverModels(instance, opts = {}) {
     source = "mock (demo, not real account models)";
   } else if (def.discovery === "opencode-cli") {
     try {
+      if (instance.accountLabel) await switchToAccount(instance);
       const cmd = opencodeExec(["models", def.opencodeProviderId]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
       models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = `opencode models ${def.opencodeProviderId}`;
     } catch (e) {

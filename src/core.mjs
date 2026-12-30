@@ -52,6 +52,7 @@ export function validateConfig(config) {
     if (!p.instanceId || ids.has(p.instanceId)) errors.push(`provider instanceId missing/duplicate: ${p.instanceId}`);
     ids.add(p.instanceId);
     if (!definitionById(p.definitionId)) errors.push(`unknown provider definition: ${p.definitionId}`);
+    if (p.accountLabel != null && (typeof p.accountLabel !== "string" || !p.accountLabel.trim() || p.accountLabel.length > 80)) errors.push(`accountLabel must be a short label: ${p.instanceId}`);
     if (p.envVar && !ENV_NAME.test(p.envVar)) errors.push(`envVar must be a NAME only, not a value: ${p.instanceId}`);
     if (p.baseURL && !/^https?:\/\//.test(p.baseURL)) errors.push(`baseURL must be http(s): ${p.instanceId}`);
     if (p.definitionId === "ollama-cloud") {

@@ -35,7 +35,7 @@ export function buildConfig({ selected, preset = "bilanciato", budgetUsd } = {})
   const p = PRESETS[preset] || PRESETS.bilanciato;
   const providers = selected.map((s, i) => {
     const def = definitionById(s.definitionId);
-    const out = { instanceId: s.instanceId || `${s.definitionId}-1`, definitionId: s.definitionId, label: def.label };
+    const out = { instanceId: s.instanceId || `${s.definitionId}-1`, definitionId: s.definitionId, label: s.accountLabel ? `${def.label} · ${s.accountLabel}` : def.label, ...(s.accountLabel ? { accountLabel: s.accountLabel } : {}) };
     if (s.definitionId === "ollama-cloud") {
       out.plan = s.plan || def.defaultPlan || "pro";
       out.accessMethod = s.accessMethod || def.defaultAccessMethod || "local-signin";

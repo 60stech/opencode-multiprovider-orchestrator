@@ -60,7 +60,8 @@ async function ollamaPlanOptions(rl) {
 async function discoverSelected(ids, rl, preset = "bilanciato") {
   const selected = [];
   const connected = mock ? new Set() : await detectOpenCodeConnectedProviders({ command: opencodeCommand() });
-  for (const id of ids) {
+  for (const rawId of ids) {
+    const [id, accountLabel] = rawId.split("@");
     const def = definitionById(id); if (!def) { console.log(`Provider sconosciuto, salto: ${id}`); continue; }
     const ollamaOpts = id === "ollama-cloud" ? await ollamaPlanOptions(rl) : {};
     const access = def.accessMethods?.find(a => a.id === ollamaOpts.accessMethod);
@@ -75,7 +76,7 @@ async function discoverSelected(ids, rl, preset = "bilanciato") {
     }
     process.stdout.write(`Discovery modelli ${def.label}... `);
     try {
-      const d = await discoverModels({ instanceId: id+"-1", definitionId: id, baseURL: access?.baseURL || def.baseURL, envVar: access?.envVar, ...ollamaOpts }, { mock, force: true });
+      const d = await discoverModels({ instanceId: id+"-"+(accountLabel||"1"), definitionId: id, accountLabel, baseURL: access?.baseURL || def.baseURL, envVar: access?.envVar, ...ollamaOpts }, { mock, force: true });
       console.log(`${d.models.length} modelli da ${d.source}`);
       let models = d.models;
       if (rl && models.length > 1 && !flag("yes")) {
@@ -86,15 +87,15 @@ async function discoverSelected(ids, rl, preset = "bilanciato") {
         const idx = parseInt(pick, 10) - 1;
         if (models[idx]) models = [models[idx], ...models.filter((_,i)=>i!==idx)];
       }
-      selected.push({ definitionId: id, models, ...ollamaOpts });
+      selected.push({ definitionId: id, instanceId: id+"-"+(accountLabel||"1"), accountLabel, models, ...ollamaOpts });
     } catch (e) {
       console.log(`fallita: ${e.message}`);
       if (rl && !flag("yes")) {
         const manual = await rl.question(`ID modello manuale per ${def.label} (Invio = salta provider): `);
-        if (manual.trim()) selected.push({ definitionId: id, models: [{ id: manual.trim() }], ...ollamaOpts });
+        if (manual.trim()) selected.push({ definitionId: id, instanceId: id+"-"+(accountLabel||"1"), accountLabel, models: [{ id: manual.trim() }], ...ollamaOpts });
       } else if (opt("model")) {
         const pair = args.filter(a=>a.includes("=")).map(a=>a.split("=")).find(([k])=>k===id);
-        if (pair) selected.push({ definitionId: id, models: [{ id: pair[1] }], ...ollamaOpts });
+        if (pair) selected.push({ definitionId: id, instanceId: id+"-"+(accountLabel||"1"), accountLabel, models: [{ id: pair[1] }], ...ollamaOpts });
       }
     }
   }
@@ -322,7 +323,7 @@ async function configCmd() {
 function help() {
   console.log(`MultiProvider Orchestrator by 60s Tech
 Uso:
-  mpo setup [--providers github-copilot,ollama-cloud,ollama] [--ollama-plan pro|max|team] [--ollama-access local-signin|api-key] [--opencode-upgrade prompt|manual|skip|yes] [--upgrade-opencode] [--claude-install prompt|manual|skip|yes] [--install-claude-code] [--preset bilanciato|risparmio|qualita|locale] [--budget 2] [--dry-run] [--mock] [--yes] [--out file]
+  mpo setup [--providers github-copilot@personale,github-copilot@lavoro,ollama-cloud,ollama]  (provider@account = più account, switch automatico in cascata) [--ollama-plan pro|max|team] [--ollama-access local-signin|api-key] [--opencode-upgrade prompt|manual|skip|yes] [--upgrade-opencode] [--claude-install prompt|manual|skip|yes] [--install-claude-code] [--preset bilanciato|risparmio|qualita|locale] [--budget 2] [--dry-run] [--mock] [--yes] [--out file]
   mpo doctor     rileva OpenCode/provider/env/config
   mpo config [--cli|--web] [--port 4317] [--no-open]
                  senza flag chiede: 1 CLI wizard (Invio) oppure 2 Web locale
