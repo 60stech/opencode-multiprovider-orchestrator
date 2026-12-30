@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.25
+- Web config parte con Mock disabilitato, discovery reale default.
+
 ## 0.1.24
 - Web ricarica configurazione salvata precedente provider/task/policy.
 

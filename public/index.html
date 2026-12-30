@@ -11,7 +11,7 @@ button.sec{background:transparent;color:inherit;border:1px solid var(--b)}.row{d
 </style></head><body>
 <h1>MultiProvider Orchestrator by 60s Tech</h1>
 <p>Configura <b>uno o più provider</b>, scopri i modelli <b>dinamicamente</b> dal provider/account, poi definisci per ogni task la <b>cascata provider/modello</b> con fallback su limiti. Nessuna credenziale viene salvata qui: solo riferimenti ad auth OpenCode o nome variabile ambiente.</p>
-<label><input type="checkbox" id="mock" checked style="width:auto"> Modalità demo Mock (modelli finti dichiarati; disattiva per discovery reale)</label>
+<label><input type="checkbox" id="mock" style="width:auto"> Modalità demo Mock (modelli finti dichiarati; disattiva per discovery reale)</label>
 
 <section><details open><summary><h2 style="display:inline">1. Provider</h2></summary>
 <div class="row"><div><label>Tipo provider</label><select id="defSelect"></select></div>
@@ -215,7 +215,7 @@ async function loadDefs(){
   $("defSelect").innerHTML = definitions.map(d=>`<option value="${d.id}">${d.label} — ${d.authType}</option>`).join("");
   $("taskSelect").innerHTML = TASKS.map(t=>`<option>${t}</option>`).join("");
   let loaded=null; try{ const j=await (await fetch("/api/config")).json(); if(j.ok&&j.config) loaded=j.config; }catch{}
-  if(loaded){ state={providers:loaded.providers||[],tasks:loaded.tasks||{},policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false; }
+  if(loaded){ const usedIds=new Set(Object.values(loaded.tasks||{}).flat().map(e=>e.providerInstanceId)); state={providers:(loaded.providers||[]).filter(p=>p.definitionId==="opencode"||usedIds.has(p.instanceId||p.id)),tasks:loaded.tasks||{},policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false; }
   else for (const id of ["opencode"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
   render();
   try{ const r=await fetch("/api/opencode-auth"); connectedProviders=new Set((await r.json()).connected||[]); render(); }catch{}
@@ -293,7 +293,7 @@ function render(){
   const task=$("taskSelect").value, cascade=(state.tasks[task]||[]).filter((e,i)=>!(e.automaticFinalFallback||(state.providers.find(p=>p.instanceId===e.providerInstanceId)?.definitionId==="opencode"&&e.modelId==="current-session"&&!(task==="orchestration"&&i===0))));
   $("cascade").innerHTML = cascade.map((e,i)=>`<div class="cascade"><b>${i+1}.</b>
     <div><label>Provider</label><select data-p="${i}">${state.providers.map(p=>`<option value="${p.instanceId}" ${p.instanceId===e.providerInstanceId?"selected":""}>${p.label}</option>`).join("")}</select></div>
-    <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${(()=>{const ms=modelsForProvider(state,e.providerInstanceId); const rec=recommendModel(ms,task); if(rec && !ms.some(m=>m.id===e.modelId)) e.modelId=rec.id; return ms.map(m=>`<option value="${m.id}" ${m.id===e.modelId?"selected":""} ${m.id===rec?.id?'style="color:#16a34a;font-weight:700"':""}>${formatModelLabel(m,{recommended:m.id===rec?.id,task})}</option>`).join("");})()||'<option value="">— fai discovery —</option>'}</select></div>
+    <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${(()=>{const discovered=modelsForProvider(state,e.providerInstanceId); const ms=e.modelId&&!discovered.some(m=>m.id===e.modelId)?[{id:e.modelId,name:e.modelId+" (salvato, discovery in corso)"},...discovered]:discovered; const rec=recommendModel(discovered,task); return ms.map(m=>`<option value="${m.id}" ${m.id===e.modelId?"selected":""} ${m.id===rec?.id?'style="color:#16a34a;font-weight:700"':""}>${formatModelLabel(m,{recommended:m.id===rec?.id,task})}</option>`).join("");})()||'<option value="">— fai discovery —</option>'}</select></div>
     <div><button class="sec" data-rec="${i}" title="Ripristina modello suggerito (*)" style="color:#16a34a;font-weight:700">↺ (*)</button> <button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button></div></div>`).join("") || "<p>Cascata vuota.</p>";
   document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.p,{providerInstanceId:s.value});render();});
   document.querySelectorAll("[data-m]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.m,{modelId:s.value});});
