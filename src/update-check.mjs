@@ -1,5 +1,5 @@
 // Update check against npm registry. Triggered on every session open, but
-// network check at most once per 24h: persistent cache file + memory cache.
+// network check at most once per hour: persistent cache file + memory cache.
 // Opt-out MPO_NO_UPDATE_CHECK=1.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -15,11 +15,11 @@ export function compareVersions(a, b) {
 }
 export async function checkForUpdate({ fetchImpl = fetch, current = CURRENT_VERSION, env = process.env, now = Date.now(), force = false } = {}) {
   if (env.MPO_NO_UPDATE_CHECK === "1") return { ok: true, current, latest: current, updateAvailable: false, skipped: true };
-  if (!force && cache && now - cache.at < 24*60*60*1000) return cache.result;
+  if (!force && cache && now - cache.at < 60*60*1000) return cache.result;
   if (!force) {
     try {
       const saved = JSON.parse(await readFile(cacheFile(), "utf8"));
-      if (saved?.result && now - saved.at < 24*60*60*1000) { cache = saved; return saved.result; }
+      if (saved?.result && now - saved.at < 60*60*1000) { cache = saved; return saved.result; }
     } catch {}
   }
   try {
