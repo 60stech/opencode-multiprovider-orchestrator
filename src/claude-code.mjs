@@ -6,6 +6,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 const execFileP = promisify(execFile);
+import { opencodeCommand } from "./opencode-command.mjs";
 
 export const CLAUDE_CODE_DOCS = "https://code.claude.com/docs/en/setup.md";
 
@@ -132,7 +133,7 @@ export function versionAtLeast(version, minimum) {
 export function openCodeUpgradePlan(opencodeVersion = "") {
   const major = parseVersion(opencodeVersion)?.[0];
   const args = major === 1 ? ["upgrade", "--major"] : ["upgrade"];
-  return { file: "opencode", args, displayCommand: "opencode " + args.join(" "),
+  return { file: opencodeCommand(), args, displayCommand: "opencode " + args.join(" "),
     note: major === 1 ? "OpenCode 1.x → 2.x major upgrade" : "Update OpenCode within its current channel" };
 }
 
@@ -153,11 +154,11 @@ export async function detectClaudeAgentProvider({ runner, mock = false, mockScen
   }
   const run = runner || defaultRunner;
   let version = null;
-  try { const r = await run("opencode", ["--version"], { timeout: 15000 }); version = (r.stdout || "").split("\n")[0].trim() || null; }
+  try { const r = await run(opencodeCommand(), ["--version"], { timeout: 15000 }); version = (r.stdout || "").split("\n")[0].trim() || null; }
   catch { return { providerId: "claude-agent", integrated: true, separatePlugin: false, opencodeInstalled: false, opencodeVersion: null,
     providerPresent: false, state: "opencode-missing", upgradePlan: openCodeUpgradePlan("") }; }
   let modelsResult;
-  try { modelsResult = await run("opencode", ["models", "claude-agent"], { timeout: 30000 }); }
+  try { modelsResult = await run(opencodeCommand(), ["models", "claude-agent"], { timeout: 30000 }); }
   catch (e) { modelsResult = { ok: false, stdout: e.stdout || "", stderr: e.stderr || "", error: e.message }; }
   const text = `${modelsResult.stdout || ""}\n${modelsResult.stderr || ""}\n${modelsResult.error || ""}`;
   const claudeCode = await detectClaudeCode({ runner });
