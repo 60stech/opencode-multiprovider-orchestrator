@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.24
+- Web ricarica configurazione salvata precedente provider/task/policy.
+
 ## 0.1.23
 - Agent orchestrator OpenCode current-session: nessuna riga model invalida, usa modello sessione OpenCode.
 
