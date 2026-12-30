@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-import { execFile, spawn } from "node:child_process"; import { promisify } from "node:util";
+import { execFile, spawn } from "node:child_process"; import { promisify } from "node:util"; import { fileURLToPath } from "node:url";
 import { buildConfig, detectEnv, writeConfigWithBackup, rollbackLatest, summarizeConfig, PRESETS } from "../src/setup.mjs";
 import { validateConfig } from "../src/core.mjs";
 const execP = promisify(execFile);
@@ -36,7 +36,7 @@ test("write backup rollback dry-run", () => {
 });
 test("one-command CLI setup mock + doctor + test", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mpo-cli-")); const out = join(dir, "cfg.json");
-  const bin = new URL("../bin/mpo.mjs", import.meta.url).pathname;
+  const bin = fileURLToPath(new URL("../bin/mpo.mjs", import.meta.url));
   const s = await execP("node", [bin, "setup", "--mock", "--yes", "--providers", "github-copilot,ollama-cloud,ollama", "--out", out]);
   assert.match(s.stdout, /Anteprima configurazione/); assert.match(s.stdout, /Pronto/);
   const t = await execP("node", [bin, "test", "--mock", "--out", out]);
@@ -50,7 +50,7 @@ test("one-command CLI setup mock + doctor + test", async () => {
 
 function runCli(args, inputText = "") {
   return new Promise((resolve, reject) => {
-    const bin = new URL("../bin/mpo.mjs", import.meta.url).pathname;
+    const bin = fileURLToPath(new URL("../bin/mpo.mjs", import.meta.url));
     const child = spawn("node", [bin, ...args], { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.on("data", d => stdout += d);
@@ -81,7 +81,7 @@ test("mpo config --cli skips interface question", async () => {
 });
 
 test("mpo config --web starts local server and prints URL without extra install", async () => {
-  const bin = new URL("../bin/mpo.mjs", import.meta.url).pathname;
+  const bin = fileURLToPath(new URL("../bin/mpo.mjs", import.meta.url));
   const child = spawn("node", [bin, "config", "--web", "--no-open", "--port", "0"], { stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "", stderr = "";
   try {

@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import { mkdtempSync, existsSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { officialInstallPlan, detectClaudeCode, installClaudeCode, detectClaudeAgentProvider, upgradeOpenCode, openCodeUpgradePlan, sanitizeLogLine } from "../src/claude-code.mjs";
 import { createConfigServer } from "../src/server.mjs";
 
@@ -34,7 +34,7 @@ test("provider present but prerequisite missing: guided install only with consen
 
 function runCli(args, inputText = "") {
   return new Promise((resolve, reject) => {
-    const bin = new URL("../bin/mpo.mjs", import.meta.url).pathname;
+    const bin = fileURLToPath(new URL("../bin/mpo.mjs", import.meta.url));
     const child = spawn("node", [bin, ...args], { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.on("data", d => stdout += d); child.stderr.on("data", d => stderr += d);
