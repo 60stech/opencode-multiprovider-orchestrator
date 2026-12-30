@@ -11,6 +11,8 @@ import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeCon
 import { startConfigServer } from "../src/server.mjs";
 import { opencodeCommand } from "../src/opencode-command.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
+import { promptMasked, saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "../src/credentials.mjs";
+import { checkForUpdate, updateMessage } from "../src/update-check.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -57,10 +59,20 @@ async function ollamaPlanOptions(rl) {
 }
 async function discoverSelected(ids, rl, preset = "bilanciato") {
   const selected = [];
+  const connected = mock ? new Set() : await detectOpenCodeConnectedProviders({ command: opencodeCommand() });
   for (const id of ids) {
     const def = definitionById(id); if (!def) { console.log(`Provider sconosciuto, salto: ${id}`); continue; }
     const ollamaOpts = id === "ollama-cloud" ? await ollamaPlanOptions(rl) : {};
     const access = def.accessMethods?.find(a => a.id === ollamaOpts.accessMethod);
+    const envVar = access?.envVar || def.envVar;
+    if (connected.has(def.opencodeProviderId)) {
+      console.log(`✓ ${def.label}: già connesso a OpenCode (${def.opencodeProviderId}); API key non richiesta.`);
+    } else if (envVar && rl && !flag("yes") && !mock) {
+      const present = !!process.env[envVar];
+      console.log(`\n${def.label} richiede API key (${envVar}). Verrà salvata in ${apiKeyStorageDescription()}, mai nel file di configurazione o nei log.`);
+      const key = await promptMasked(present ? `API key ${envVar} [Invio = mantieni esistente]: ` : `API key ${envVar} [Invio = salta]: `);
+      if (key.trim()) { const saved = await saveApiKey(envVar, key.trim()); console.log(`✓ Salvata in ${saved.storage}. Apri un nuovo terminale per OpenCode.`); }
+    }
     process.stdout.write(`Discovery modelli ${def.label}... `);
     try {
       const d = await discoverModels({ instanceId: id+"-1", definitionId: id, baseURL: access?.baseURL || def.baseURL, envVar: access?.envVar, ...ollamaOpts }, { mock, force: true });
@@ -172,10 +184,25 @@ async function ensureClaudeCode(ids, rl) {
   return ids;
 }
 
+async function maybeOfferUpdate(rl) {
+  if (mock || flag("no-update-check")) return;
+  const u = await checkForUpdate();
+  if (!u.updateAvailable) return;
+  console.log("\n" + updateMessage(u));
+  if (rl && !flag("yes")) {
+    const ans = await rl.question("Aggiornare ora il plugin in OpenCode? [s/N]: ");
+    if (/^s/i.test(ans.trim())) {
+      const up = await sh(opencodeCommand(), ["plugin", "update", "@60stech/opencode-multiprovider-orchestrator"]);
+      console.log(up.ok ? "✓ Plugin aggiornato. Esegui opencode reload / riavvia OpenCode." : `Aggiornamento non riuscito: ${up.error}. Comando manuale: ${u.updateCommand}`);
+      if (up.ok) await sh(opencodeCommand(), ["reload"]);
+    }
+  }
+}
 async function setup() {
   console.log("\nMultiProvider Orchestrator by 60s Tech — setup guidato\n");
-  const d = await detect(); printDetect(d);
   const rl = (input.isTTY || flag("interactive")) && !flag("yes") ? createInterface({ input, output }) : null;
+  await maybeOfferUpdate(rl);
+  const d = await detect(); printDetect(d);
   let ids = opt("providers") ? opt("providers").split(",").map(s=>s.trim()) : null;
   if (!ids && rl) {
     console.log("\nQuali provider hai? (numeri separati da virgola)");
@@ -216,6 +243,7 @@ async function setup() {
 }
 async function doctor() {
   console.log("MultiProvider Orchestrator — doctor\n");
+  await maybeOfferUpdate(null);
   printDetect(await detect());
   const claudeProvider = await detectClaudeAgentProvider({ mock, mockScenario: opt("mock-claude-scenario", flag("mock-claude-missing") ? "prerequisite-missing" : "ready") });
   console.log(claudeProvider.providerPresent ? `✓ Claude Agent provider integrato OpenCode presente (${claudeProvider.opencodeVersion || ""}); prerequisito Claude Code: ${claudeProvider.claudeCode?.installed ? claudeProvider.claudeCode.version : "mancante"}` : `· Provider integrato claude-agent assente in OpenCode ${claudeProvider.opencodeVersion || ""}. Aggiornamento guidato: mpo setup (consenso esplicito) oppure ${claudeProvider.upgradePlan?.displayCommand}`);
