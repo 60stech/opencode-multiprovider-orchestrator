@@ -12,7 +12,7 @@ export function addProvider(state, definition) {
   return { ...state, providers: [...state.providers, instance] };
 }
 export function modelsForProvider(state, providerInstanceId) {
-  return state.discovered?.[providerInstanceId]?.models || [];
+  return [...(state.discovered?.[providerInstanceId]?.models || [])].sort((a,b)=>a.id.localeCompare(b.id));
 }
 export function addCascadeEntry(state, task) {
   const first = state.providers[0];

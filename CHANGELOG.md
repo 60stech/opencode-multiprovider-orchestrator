@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+- Modelli sempre in ordine alfabetico (discovery, card, dropdown); se modello cascata assente/non più disponibile viene selezionato automaticamente quello suggerito (*) per task.
+
+## 0.1.10
+- Web: pulsante "Salva configurazione" scrive multiprovider-orchestrator.json nella cartella corrente con backup automatico (prima solo Export JSON manuale).
+
 ## 0.1.9
 - Web fix: UI logic e pricing incorporati inline in index.html (niente import moduli separati che su Windows lasciavano menu provider/task vuoti).
 
