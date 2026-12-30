@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.20
+- Web OpenCode current-session sempre disponibile senza discovery, salvataggio non bloccato.
+
 ## 0.1.19
 - Auto-configura orchestration: OpenCode reale instanceId primario, non OpenRouter.
 
