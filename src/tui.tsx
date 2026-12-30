@@ -16,7 +16,7 @@ export default Plugin.define({
     const status = () => {
       const agents = Object.values(active());
       return (<box flexDirection="column">
-        <text><span fg="#00d4ff">MPO </span><span fg="#22c55e">● attivo</span><span fg="#a78bfa"> v{CURRENT_VERSION}</span>{update()?.updateAvailable ? <span fg="#fb923c"> · update {update().latest} disponibile</span> : null}</text>
+        <text><span fg="#00d4ff">MPO-60stech </span><span fg="#22c55e">● attivo</span><span fg="#a78bfa"> v{CURRENT_VERSION}</span>{update()?.updateAvailable ? <span fg="#fb923c"> · update {update().latest} disponibile</span> : null}</text>
         {agents.map(a => { const sec = Math.max(0, Math.floor(((a.running ? now() : a.endedAt || now()) - (a.startedAt || now())) / 1000)); const elapsed = `${String(Math.floor(sec/60)).padStart(2,"0")}:${String(sec%60).padStart(2,"0")}`; return <text><span fg="#f0abfc">  {taskIcon(a.agent)} {a.agent || "agente"}</span><span fg="#facc15"> · {a.providerID || "provider n/d"}/{a.modelID || "modello n/d"}</span>{a.running ? <span fg="#22c55e"> · in esecuzione {elapsed}</span> : <span fg="#94a3b8"> · in attesa {elapsed}</span>}</text>; })}
       </box>);
     };
