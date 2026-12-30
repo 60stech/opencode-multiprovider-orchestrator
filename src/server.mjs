@@ -17,7 +17,7 @@ const cache = new ModelCache();
 const types = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".md": "text/markdown" };
 
 async function body(req) { let s = ""; for await (const c of req) { s += c; if (s.length > 1e6) throw new Error("body too large"); } return s ? JSON.parse(s) : {}; }
-function send(res, code, data, type = "application/json") { res.writeHead(code, { "content-type": type }); res.end(typeof data === "string" ? data : JSON.stringify(data)); }
+function send(res, code, data, type = "application/json") { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(typeof data === "string" ? data : JSON.stringify(data)); }
 
 export function createConfigServer() {
 let mockClaudeInstalled = false; let mockProviderPresent = false;

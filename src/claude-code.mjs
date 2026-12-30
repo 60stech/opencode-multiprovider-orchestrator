@@ -6,7 +6,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 const execFileP = promisify(execFile);
-import { opencodeCommand } from "./opencode-command.mjs";
+import { opencodeCommand, opencodeExec } from "./opencode-command.mjs";
 
 export const CLAUDE_CODE_DOCS = "https://code.claude.com/docs/en/setup.md";
 
@@ -44,7 +44,7 @@ export function uninstallInstructions(platform = process.platform) {
 }
 
 async function defaultRunner(file, args, opts = {}) {
-  const { stdout, stderr } = await execFileP(file, args, { timeout: opts.timeout || 30000, windowsHide: true });
+  const c = file === "opencode.cmd" ? opencodeExec(args) : { file, args }; const { stdout, stderr } = await execFileP(c.file, c.args, { timeout: opts.timeout || 30000, windowsHide: true });
   return { ok: true, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim() };
 }
 function shellRunner(file, args, { onLine } = {}) {
