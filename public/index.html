@@ -35,6 +35,7 @@ button.sec{background:transparent;color:inherit;border:1px solid var(--b)}.row{d
 
 <script type="module">
 import { addProvider, addCascadeEntry, moveEntry, removeEntry, updateEntry, updateProvider, modelsForProvider, exportConfig } from "./ui-logic.mjs";
+import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 const $ = id => document.getElementById(id);
 let definitions = [], claudeStatus = null, state = { providers: [], tasks: {}, policy: { maxFallbacks: 2, budgetUsd: 2, reviewerDifferentFromCoder: true }, discovered: {} };
 const TASKS = ["orchestration","planning","implementation","debugging","review","research","testing","documentation","gis"];
@@ -105,7 +106,7 @@ function render(){
     <div class="small">${p.accessMethod==="api-key" ? "API key solo opzione diretta: stesso account, piano mensile e crediti inclusi; non pay-as-you-go separato." : "Percorso principale piano mensile: ollama signin, server locale, modelli :cloud; nessuna API key creata/inviata."}</div>` : ""}
     <div class="small">${p.baseURL||""} ${p.envVar?("env: "+p.envVar):""}</div>
     <div class="small">${d? (d.ok? `${d.models.length} modelli · fonte: ${d.source} · ${d.fetchedAtIso||""}` : "Errore discovery: "+d.error) : "Modelli non ancora scoperti"}</div>
-    ${claudeCard(p)}<button class="sec" data-discover="${i}">Test / aggiorna modelli</button></div>`}).join("") || "<p>Nessun provider.</p>";
+    ${d?.ok?`<div class="small">${d.models.map(m=>formatModelLabel(m,{recommended:m.id===recommendModel(d.models,$("taskSelect").value||"implementation")?.id,task:$("taskSelect").value||"implementation"})).join("<br>")}<br>(*) consigliato per task selezionato · prezzi ${d.pricingSource||"n/d"}</div>`:""}${claudeCard(p)}<button class="sec" data-discover="${i}">Test / aggiorna modelli</button></div>`}).join("") || "<p>Nessun provider.</p>";
   document.querySelectorAll("[data-discover]").forEach(b=>b.onclick=async()=>{await discover(state.providers[+b.dataset.discover]);render();});
   document.querySelectorAll("[data-claude-status]").forEach(b=>b.onclick=async()=>{await refreshClaudeStatus();render();});
   document.querySelectorAll("[data-opencode-upgrade]").forEach(b=>b.onclick=upgradeOpenCodeFromWeb);
@@ -118,7 +119,7 @@ function render(){
   const task=$("taskSelect").value, cascade=state.tasks[task]||[];
   $("cascade").innerHTML = cascade.map((e,i)=>`<div class="cascade"><b>${i+1}.</b>
     <div><label>Provider</label><select data-p="${i}">${state.providers.map(p=>`<option value="${p.instanceId}" ${p.instanceId===e.providerInstanceId?"selected":""}>${p.label}</option>`).join("")}</select></div>
-    <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${modelsForProvider(state,e.providerInstanceId).map(m=>`<option ${m.id===e.modelId?"selected":""}>${m.id}</option>`).join("")||'<option value="">— fai discovery —</option>'}</select></div>
+    <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${(()=>{const ms=modelsForProvider(state,e.providerInstanceId); const rec=recommendModel(ms,task); return ms.map(m=>`<option value="${m.id}" ${m.id===e.modelId?"selected":""}>${formatModelLabel(m,{recommended:m.id===rec?.id,task})}</option>`).join("");})()||'<option value="">— fai discovery —</option>'}</select></div>
     <div><button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button></div></div>`).join("") || "<p>Cascata vuota.</p>";
   document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.p,{providerInstanceId:s.value});render();});
   document.querySelectorAll("[data-m]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.m,{modelId:s.value});});
