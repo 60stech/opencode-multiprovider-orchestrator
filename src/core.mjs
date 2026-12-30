@@ -176,18 +176,44 @@ const AGENTS = [
   ["docs", "subagent", "documentation", "README/guide/changelog. Modifica solo documentazione.", [["edit","*.md","allow"],["shell","*","deny"]]],
 ];
 
+export const AGENT_MARKER = "MultiProvider Orchestrator by 60s Tech";
+export function isSessionModel(entry) { return entry?.modelId === "current-session"; }
+
+/** Cascade entry -> OpenCode model reference; null when it means "session model" or is not resolvable. */
+export function modelRefFor(config, entry) {
+  if (!entry?.modelId || isSessionModel(entry)) return null;
+  const provider = (config?.providers || []).find(p => p.instanceId === entry.providerInstanceId);
+  const def = provider && definitionById(provider.definitionId);
+  if (!def) return null;
+  const access = def.accessMethods?.find(a => a.id === provider.accessMethod);
+  return { providerID: access?.opencodeProviderId || def.opencodeProviderId, id: entry.modelId };
+}
+/** Primary model of the cascade; null = the agent uses the OpenCode session model. */
+export function resolveTaskModel(config, task) {
+  for (const entry of config?.tasks?.[task] || []) { if (isSessionModel(entry)) return null; const ref = modelRefFor(config, entry); if (ref) return ref; }
+  return null;
+}
+
+/** Single source for both the agent files and the agents the plugin registers at runtime. */
+export function buildAgentDefinitions(config) {
+  return AGENTS.map(([name, mode, task, prompt, perms]) => {
+    const cascadeNote = (config?.tasks?.[task] || []).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
+    return {
+      name, mode, task, description: `${name} — ${AGENT_MARKER} (${task})`,
+      // fallback-opencode is the way out when configured models fail: never pin it to one of them.
+      model: name === "fallback-opencode" ? null : resolveTaskModel(config, task),
+      permissions: perms.map(([action, resource, effect]) => ({ action, resource, effect })),
+      system: `${prompt}\n\nCascata configurata per ${task} (fallback gestito da MultiProvider Orchestrator, non dal prompt):\n${cascadeNote || "(nessuna: configura nella UI)"}`,
+    };
+  });
+}
+
 export function generateAgentPack(config) {
-  const providerOf = id => config.providers.find(p => p.instanceId === id);
   const files = {};
-  for (const [name, mode, task, prompt, perms] of AGENTS) {
-    const entries=config.tasks?.[task]||[]; const first = task==="orchestration" ? (entries.find(e=>{const p=providerOf(e.providerInstanceId); return p&&p.definitionId!=="opencode";})||entries[0]) : entries[0];
-    const prov = first ? providerOf(first.providerInstanceId) : null;
-    const def = prov ? definitionById(prov.definitionId) : null;
-    const opencodeProviderId = prov?.definitionId === "ollama-cloud" && prov.accessMethod === "api-key" ? "ollama-cloud" : def?.opencodeProviderId;
-    const modelLine = first && def && !(prov.definitionId==="opencode"&&first.modelId==="current-session") ? `model: ${opencodeProviderId}/${first.modelId}\n` : "";
-    const cascadeNote = (config.tasks?.[task] || []).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
-    files[`.opencode/agents/${name}.md`] =
-`---\ndescription: ${name} — MultiProvider Orchestrator by 60s Tech (${task})\nmode: ${mode}\n${modelLine}permissions:\n${perms.map(([a, r, e]) => `  - action: ${a}\n    resource: "${r}"\n    effect: ${e}`).join("\n")}\n---\n\n${prompt}\n\nCascata configurata per ${task} (fallback gestito da MultiProvider Orchestrator, non dal prompt):\n${cascadeNote || "(nessuna: configura nella UI)"}\n`;
+  for (const a of buildAgentDefinitions(config)) {
+    const modelLine = a.model ? `model: ${a.model.providerID}/${a.model.id}\n` : "";
+    files[`.opencode/agents/${a.name}.md`] =
+`---\ndescription: ${a.description}\nmode: ${a.mode}\n${modelLine}permissions:\n${a.permissions.map(p => `  - action: ${p.action}\n    resource: "${p.resource}"\n    effect: ${p.effect}`).join("\n")}\n---\n\n${a.system}\n`;
   }
   files["opencode.jsonc"] = JSON.stringify({ $schema: "https://opencode.ai/config.json", default_agent: "orchestrator", experimental: { subagent_depth: 1 } }, null, 2) + "\n";
   return files;

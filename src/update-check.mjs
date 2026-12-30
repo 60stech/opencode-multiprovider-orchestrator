@@ -6,19 +6,19 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 const cacheFile = () => join(homedir(), ".cache", "opencode-multiprovider-orchestrator", "update-check.json");
 export const PACKAGE_NAME = "@60stech/opencode-multiprovider-orchestrator";
-export const CURRENT_VERSION = "0.1.27";
+export const CURRENT_VERSION = "0.1.28";
 let cache = null;
 export function compareVersions(a, b) {
   const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
   for (let i = 0; i < 3; i++) { if ((pa[i]||0) !== (pb[i]||0)) return (pa[i]||0) - (pb[i]||0); }
   return 0;
 }
-export async function checkForUpdate({ fetchImpl = fetch, current = CURRENT_VERSION, env = process.env, now = Date.now(), force = false } = {}) {
+export async function checkForUpdate({ fetchImpl = fetch, current = CURRENT_VERSION, env = process.env, now = Date.now(), force = false, file = cacheFile() } = {}) {
   if (env.MPO_NO_UPDATE_CHECK === "1") return { ok: true, current, latest: current, updateAvailable: false, skipped: true };
   if (!force && cache && now - cache.at < 60*60*1000) return { ...cache.result, current, updateAvailable: !!cache.result.latest && compareVersions(cache.result.latest, current) > 0 };
   if (!force) {
     try {
-      const saved = JSON.parse(await readFile(cacheFile(), "utf8"));
+      const saved = JSON.parse(await readFile(file, "utf8"));
       if (saved?.result && now - saved.at < 60*60*1000) { cache = saved; return { ...saved.result, current, updateAvailable: !!saved.result.latest && compareVersions(saved.result.latest, current) > 0 }; }
     } catch {}
   }
@@ -29,7 +29,7 @@ export async function checkForUpdate({ fetchImpl = fetch, current = CURRENT_VERS
     const result = { ok: true, current, latest, updateAvailable: !!latest && compareVersions(latest, current) > 0,
       updateCommand: `opencode plugin update ${PACKAGE_NAME}`, reloadCommand: "opencode reload" };
     cache = { at: now, result };
-    try { await mkdir(dirname(cacheFile()), { recursive: true }); await writeFile(cacheFile(), JSON.stringify(cache), "utf8"); } catch {}
+    try { await mkdir(dirname(file), { recursive: true }); await writeFile(file, JSON.stringify(cache), "utf8"); } catch {}
     return result;
   } catch (e) { return { ok: false, current, latest: null, updateAvailable: false, error: e.message }; }
 }

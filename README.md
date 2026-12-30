@@ -97,6 +97,8 @@ Il wizard fa tutto lui, domande minime:
 5. cascate per task precompilate, anteprima + diff, conferma;
 6. scrive config + agent-pack con **backup automatico** (rollback: `mpo rollback`), niente edit manuale JSON.
 
+**Globale o per progetto:** la configurazione globale sta nella cartella utente e vale per tutti i progetti. Per personalizzarne uno, avvia `mpo config --project` dalla sua cartella (o scegli "Solo questo progetto" nella Web): quella del progetto sostituisce per intero la globale. Senza configurazione propria il progetto eredita la globale. Dopo ogni modifica: `opencode reload`.
+
 Alla fine, nel progetto da PowerShell: `opencode`. Controlli: `mpo doctor` · `mpo test`.
 
 Per modificare la configurazione: `mpo config` chiede l’interfaccia — **1 CLI** wizard con domande/proposte (Invio = scelta consigliata) oppure **2 Web** locale nel browser. Puoi saltare la domanda con `mpo config --cli` o `mpo config --web`. La Web non richiede installazioni specifiche: avvia un server solo su `127.0.0.1`, prova ad aprire il browser già presente e mostra comunque l’URL (default `http://127.0.0.1:4317`; opzioni `--port` e `--no-open`).

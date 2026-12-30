@@ -5,9 +5,11 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROVIDER_DEFINITIONS, TASK_TYPES, validateConfig, generateAgentPack } from "./core.mjs";
-import { writeConfigWithBackup } from "./setup.mjs";
+import { readConfig, writeConfigWithBackup } from "./setup.mjs";
+import { configTargets, locateConfig } from "./config-locate.mjs";
 import { ensureAgentPack } from "./agent-pack-install.mjs";
 import { discoverModels, ModelCache } from "./discovery.mjs";
+import { checkConfigModels, listOpenCodeModels, testModel } from "./model-check.mjs";
 import { runOrchestration, mockAgentRunner } from "./orchestrator.mjs";
 import { checkForUpdate } from "./update-check.mjs";
 import { saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "./credentials.mjs";
@@ -22,11 +24,22 @@ async function body(req) { let s = ""; for await (const c of req) { s += c; if (
 function send(res, code, data, type = "application/json") { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(typeof data === "string" ? data : JSON.stringify(data)); }
 
 export function createConfigServer() {
+let modelList = null, modelListAt = 0;
+const openCodeModels = async (fresh) => {
+  if (fresh || !modelList?.ok || Date.now() - modelListAt > 60000) { modelList = await listOpenCodeModels(); modelListAt = Date.now(); }
+  return modelList;
+};
+const checkModels = async (cfg, { mock, fresh }) => checkConfigModels(cfg, { mock, list: mock ? null : await openCodeModels(fresh) });
 let mockClaudeInstalled = false; let mockProviderPresent = false;
 return createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://127.0.0.1");
-    if (url.pathname === "/api/config" && req.method === "GET") { try { return send(res, 200, { ok:true, config: JSON.parse(await readFile(join(process.cwd(),"multiprovider-orchestrator.json"),"utf8")) }); } catch { return send(res, 200, { ok:false, config:null }); } }
+    if (url.pathname === "/api/config" && req.method === "GET") {
+      const targets = configTargets(), effective = locateConfig({ directory: process.cwd() });
+      const scope = ["global", "project"].includes(url.searchParams.get("scope")) ? url.searchParams.get("scope") : effective?.scope || "global";
+      let config = null, error; try { config = targets[scope] ? readConfig(targets[scope]) : null; } catch (e) { error = `${targets[scope]}: ${e.message}`; }
+      return send(res, 200, { ok: !!config, config, error, scope, targets, effective: effective && { scope: effective.scope, file: effective.file } });
+    }
     if (url.pathname === "/api/providers") return send(res, 200, { definitions: PROVIDER_DEFINITIONS, tasks: TASK_TYPES });
     if (url.pathname === "/api/discover" && req.method === "POST") {
       const { instance, mock, force } = await body(req);
@@ -71,10 +84,18 @@ return createServer(async (req, res) => {
     if (url.pathname === "/api/save" && req.method === "POST") {
       const cfg = await body(req); const v = validateConfig(cfg);
       if (!v.ok) return send(res, 400, v);
-      const outFile = join(process.cwd(), "multiprovider-orchestrator.json");
-      const written = writeConfigWithBackup(cfg, outFile); const pack = ensureAgentPack(process.cwd());
-      return send(res, 200, { ok: true, file: outFile, backup: written.backup || null, agentPackInstalled: pack.installed });
+      const checks = await checkModels(cfg, { mock: url.searchParams.get("mock") === "1", fresh: true });
+      if (checks.unrecognized.length && url.searchParams.get("force") !== "1") return send(res, 409, { ok: false, error: "models-unrecognized", ...checks });
+      const scope = url.searchParams.get("scope") === "project" ? "project" : "global";
+      const outFile = configTargets()[scope];
+      if (!outFile) return send(res, 400, { ok: false, error: "La cartella utente contiene solo la configurazione globale: apri mpo config dalla cartella del progetto." });
+      const written = writeConfigWithBackup(cfg, outFile);
+      // Global agents are registered by the plugin at runtime: agent files belong to projects only.
+      const pack = scope === "project" ? ensureAgentPack(process.cwd()) : { installed: [] };
+      return send(res, 200, { ok: true, scope, file: outFile, backup: written.backup || null, agentPackInstalled: pack.installed, models: checks.models });
     }
+    if (url.pathname === "/api/check-models" && req.method === "POST") { const { config, mock } = await body(req); return send(res, 200, { ok: true, ...await checkModels(config, { mock: !!mock }) }); }
+    if (url.pathname === "/api/test-model" && req.method === "POST") { const { config, entry, mock } = await body(req); return send(res, 200, await testModel(config, entry, { mock: !!mock })); }
     if (url.pathname === "/api/validate" && req.method === "POST") return send(res, 200, validateConfig(await body(req)));
     if (url.pathname === "/api/agent-pack" && req.method === "POST") {
       const cfg = await body(req); const v = validateConfig(cfg);

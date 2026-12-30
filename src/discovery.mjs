@@ -63,12 +63,12 @@ export async function discoverModels(instance, opts = {}) {
   } else if (def.discovery === "opencode-session") { models=[{id:"current-session",name:"current-session (modello selezionato in OpenCode)",source:"opencode-session"}]; source="OpenCode sessione corrente"; } else if (def.discovery === "opencode-cli") {
     try {
       if (instance.accountLabel) await switchToAccount(instance);
-      const cmd = opencodeExec(["models", def.opencodeProviderId]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
-      models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = `opencode models ${def.opencodeProviderId}`;
+      const cmd = opencodeExec(["models"]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
+      models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = "opencode models";
     } catch (e) {
-      if (def.id === "github-copilot") { models = [{ id: "auto", name: "auto (Github Copilot Free: modello scelto da GitHub)", source: "github-copilot-free-auto" }]; source = "Github Copilot: discovery modelli non disponibile, uso auto (verifica /connect se non connesso)"; }
-      else throw Object.assign(new Error(`OpenCode CLI discovery failed (${e.code || e.message}). Install OpenCode, /connect ${def.label}, then retry. No silent mock substitution.`), { status: e.code === "ENOENT" ? 503 : 502 });
+      throw Object.assign(new Error(`OpenCode CLI discovery failed (${e.code || e.message}). Install OpenCode, /connect ${def.label}, then retry. No silent mock substitution.`), { status: e.code === "ENOENT" ? 503 : 502 });
     }
+    if (!models.length) throw Object.assign(new Error(`OpenCode non elenca modelli per ${def.label}: provider non collegato. Usa /connect in OpenCode, poi riprova.`), { status: 404 });
   } else if (def.discovery === "ollama-monthly-plan") {
     const accessMethod = instance.accessMethod || def.defaultAccessMethod || "local-signin";
     if (accessMethod === "api-key") {

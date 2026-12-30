@@ -1,9 +1,61 @@
 import { Plugin } from "@opencode/plugin";
-import { checkForUpdate, updateMessage } from "./update-check.mjs";
+import { checkForUpdate, updateMessage, CURRENT_VERSION } from "./update-check.mjs";
 import { ensureAgentPack } from "./agent-pack-install.mjs";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { definitionById } from "./core.mjs";
+import { AGENT_MARKER, buildAgentDefinitions } from "./core.mjs";
+import { locateConfig } from "./config-locate.mjs";
+
+const log = (message, error) => console.error(`[MultiProvider Orchestrator] ${message}${error ? `: ${error?.message || error}` : ""}`);
+
+/** Applies the configured model to each agent; creates agents missing from this location. */
+export function applyAgents(editor, definitions, scope) {
+  for (const def of definitions) {
+    const existing = editor.get(def.name);
+    const managed = !existing || !!existing.description?.includes(AGENT_MARKER);
+    // The global config must not alter agents that belong to the project.
+    if (!managed && scope === "global") continue;
+    editor.update(def.name, (agent) => {
+      if (!existing) {
+        agent.description = def.description;
+        agent.mode = def.mode;
+        agent.permissions.push(...def.permissions);
+      }
+      if (managed) agent.system = def.system;
+      // Our own agent files may be older than the config: clear a model it no longer sets.
+      if (def.model) agent.model = { ...def.model };
+      else if (managed) delete agent.model;
+    });
+  }
+  editor.default("orchestrator");
+}
+
+/** Keeps the orchestrator on its configured model. Subagents and other agents are left alone. */
+export async function governOrchestratorModel(session, sessionID, model) {
+  const info = await session.get({ sessionID });
+  if (info.parentID || (info.agent && info.agent !== "orchestrator")) return false;
+  if (info.model?.providerID === model.providerID && info.model?.id === model.id) return false;
+  await session.switchModel({ sessionID, model: { ...model } });
+  return true;
+}
+
+async function setupRouting(ctx) {
+  const found = locateConfig(ctx.location ?? { directory: process.cwd() });
+  if (!found) return;
+  if (!found.config) return log(`Configurazione non leggibile (${found.file})`, found.error);
+  if (found.scope === "project") {
+    try {
+      const r = ensureAgentPack(found.directory);
+      if (r.installed.length) log("Agent-pack installato/aggiornato nel progetto: " + r.installed.join(", "));
+    } catch (e) { log("Agent-pack non installato", e); }
+  }
+  const definitions = buildAgentDefinitions(found.config);
+  await ctx.agent.transform((editor) => applyAgents(editor, definitions, found.scope));
+  const model = definitions.find((d) => d.name === "orchestrator")?.model;
+  if (!model) return log("Orchestrator senza modello configurato: usa il modello selezionato in OpenCode");
+  await ctx.session.hook("prompt", async (event) => {
+    try { await governOrchestratorModel(ctx.session, event.sessionID, model); }
+    catch (e) { log("Modello orchestrator non applicato", e); }
+  });
+}
 
 // Server entrypoint for OpenCode V2.
 // The interactive configuration wizard remains the companion `mpo` CLI:
@@ -13,14 +65,8 @@ export default Plugin.define({
   id: "60stech.multiprovider-orchestrator",
   async setup(ctx) {
     await ctx.storage.set("loaded", true);
-    await ctx.storage.set("version", "0.1.27");
-    try { const r = ensureAgentPack(process.cwd()); if (r.installed.length) console.error("[MultiProvider Orchestrator] Agent-pack installato nel progetto: " + r.installed.join(", ")); } catch {}
-    let routing=null; try { const cfg=JSON.parse(readFileSync(join(process.cwd(),"multiprovider-orchestrator.json"),"utf8")); const byId=new Map((cfg.providers||[]).map(p=>[p.instanceId,p])); const firstReal=(task)=>{ for(const e of cfg.tasks?.[task]||[]){ const p=byId.get(e.providerInstanceId); const d=p&&definitionById(p.definitionId); if(d&&d.id!=="opencode"&&e.modelId&&e.modelId!=="current-session") return {providerID:d.opencodeProviderId,id:e.modelId}; } return null; }; routing={orchestration:firstReal("orchestration"),orchestrationOpenCode:(cfg.tasks?.orchestration?.[0]&&byId.get(cfg.tasks.orchestration[0].providerInstanceId)?.definitionId==="opencode"),planning:firstReal("planning"),implementation:firstReal("implementation"),debugging:firstReal("debugging"),review:firstReal("review"),research:firstReal("research"),testing:firstReal("testing"),documentation:firstReal("documentation")}; } catch {}
-    if (routing?.orchestrationOpenCode) { try { const models=await ctx.model.list(); const list=models.data||models||[]; const m=list.find(x=>(x.providerID==="opencode"||x.providerId==="opencode")&&x.enabled!==false); if(m) routing.orchestration={providerID:"opencode",id:m.id}; } catch {} }
-    if (routing?.orchestration) {
-      try { await ctx.agent.transform((editor)=>{ editor.default("orchestrator"); const names={orchestration:"orchestrator",planning:"planner",implementation:"coder",debugging:"debugger",review:"reviewer",research:"researcher",testing:"tester",documentation:"docs"}; for(const [task,name] of Object.entries(names)){ const m=routing[task]; if(m) editor.update(name,(agent)=>{ agent.model=m; }); } }); } catch {}
-      try { await ctx.session.hook("prompt", async (event)=>{ try { await ctx.session.switchAgent({sessionID:event.sessionID,agent:"orchestrator"}); await ctx.session.switchModel({sessionID:event.sessionID,model:routing.orchestration}); } catch {} }); } catch {}
-    }
+    await ctx.storage.set("version", CURRENT_VERSION);
+    try { await setupRouting(ctx); } catch (e) { log("Configurazione agenti non applicata", e); }
     try {
       const ac = new AbortController();
       (async () => {
@@ -31,8 +77,8 @@ export default Plugin.define({
             console.error("[MultiProvider Orchestrator] " + updateMessage(u));
           }
         }
-      })().catch(() => {});
-    } catch {}
+      })().catch((e) => log("Controllo aggiornamenti interrotto", e));
+    } catch (e) { log("Controllo aggiornamenti non avviato", e); }
     await ctx.command.transform((editor) => {
       editor.add({
         name: "mpo",

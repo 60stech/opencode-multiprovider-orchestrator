@@ -10,6 +10,7 @@ export function ensureAgentPack(projectDir = process.cwd(), configOverride = nul
   for (const [rel, content] of Object.entries(generateAgentPack(config))) {
     const dest = join(projectDir, rel);
     if (existsSync(dest) && !readFileSync(dest, "utf8").includes("MultiProvider Orchestrator by 60s Tech")) { skipped.push(rel); continue; }
+    if (existsSync(dest) && readFileSync(dest, "utf8") === content) continue;
     mkdirSync(dirname(dest), { recursive: true }); writeFileSync(dest, content); installed.push(rel);
   }
   return { installed, skipped };
