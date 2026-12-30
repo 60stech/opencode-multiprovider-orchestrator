@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.13
+- Web: sezione Provider collassabile ed elenco modelli di ciascun provider collassabile chiuso di default con conteggio.
+
 ## 0.1.12
 - Web: pulsante "Auto-configura tutti i task": per ogni task modello suggerito (*), tutti gli N account dello stesso provider in fallback con stesso modello, più un provider diverso come fallback finale.
 
