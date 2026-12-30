@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.30
+- Dopo il salvataggio (Web o CLI) e dopo `mpo rollback` OpenCode viene ricaricato da solo: la configurazione è subito attiva e le sessioni al lavoro continuano. Se la ricarica non riesce, il file resta salvato e MPO mostra il comando manuale. `--no-reload` la evita dalla CLI.
+- Guida: tutte le immagini di CLI e Web ridisegnate sui testi attuali, nello stile originale.
+
 ## 0.1.29
 - Interruttore per sessione: `/mpo on` attiva l'orchestrazione MPO, `/mpo off` ripristina agente e modello di prima, `/mpo` mostra lo stato. Le sessioni nuove partono con MPO spento e `orchestrator` non è più l'agente predefinito.
 - Barra di stato: mostra se MPO è davvero attivo nella sessione e gli agenti in esecuzione con modello e durata.

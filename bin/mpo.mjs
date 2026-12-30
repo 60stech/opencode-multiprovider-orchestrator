@@ -10,7 +10,7 @@ import { discoverModels } from "../src/discovery.mjs";
 import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeConfigWithBackup, rollbackLatest, readConfig } from "../src/setup.mjs";
 import { checkConfigModels, testModel, formatCheck } from "../src/model-check.mjs";
 import { startConfigServer } from "../src/server.mjs";
-import { opencodeCommand, opencodeExec } from "../src/opencode-command.mjs";
+import { opencodeCommand, opencodeExec, reloadOpenCode } from "../src/opencode-command.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 import { promptMasked, saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "../src/credentials.mjs";
 import { checkForUpdate, updateMessage } from "../src/update-check.mjs";
@@ -31,6 +31,13 @@ let outFile = opt("out") || (flag("global") || !targets.project ? targets.global
 const effectiveFile = () => explicitTarget ? outFile : locateConfig({ directory: process.cwd() })?.file || outFile;
 const isGlobal = () => outFile === targets.global;
 const mock = flag("mock");
+/** Makes OpenCode use what was just written; demo runs leave it alone. */
+async function applyConfig() {
+  if (mock || flag("no-reload")) return false;
+  const r = await reloadOpenCode();
+  console.log(r.ok ? "✓ OpenCode ricaricato: configurazione già attiva" : `Configurazione salvata, ma OpenCode non si è ricaricato (${r.error}). Esegui: opencode reload`);
+  return r.ok;
+}
 
 async function sh(file, a) { try { const c = file === "opencode.cmd" ? opencodeExec(a) : { file, args: a }; const { stdout } = await execFileP(c.file, c.args, { timeout: 15000, windowsHide: true }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
 async function detect() {
@@ -265,7 +272,8 @@ async function setup() {
   rl?.close();
   const res = writeConfigWithBackup(config, outFile, { pack: !isGlobal() }); if (isGlobal()) retireAgentFiles(dirname(outFile)); const pack = isGlobal() ? { installed: [] } : ensureAgentPack(dirname(outFile), config); if (pack.installed.length) console.log("✓ Agent-pack installato/aggiornato nel progetto: " + pack.installed.length + " file.");
   console.log(`\n✓ Config: ${res.outFile}${res.backup ? `\n✓ Backup precedente: ${res.backup}` : ""}\n✓ Agent pack: ${res.packDir}`);
-  console.log("\nPronto. Prossimi passi:\n  1. Applica la configurazione:  opencode reload\n  2. Da PowerShell/terminale nel progetto:  opencode\n  3. Controllo:  mpo doctor    Test:  mpo test    Modifica config:  mpo config  (chiede CLI o Web)");
+  const applied = await applyConfig();
+  console.log("\nPronto. Prossimi passi:\n  1. " + (applied ? "Attiva MPO nella sessione:  /mpo on" : "Applica la configurazione:  opencode reload") + "\n  2. Da PowerShell/terminale nel progetto:  opencode\n  3. Controllo:  mpo doctor    Test:  mpo test    Modifica config:  mpo config  (chiede CLI o Web)");
 }
 async function doctor() {
   console.log("MultiProvider Orchestrator — doctor\n");
@@ -358,6 +366,7 @@ Uso:
   mpo setup [--providers github-copilot@personale,github-copilot@lavoro,ollama-cloud,ollama]  (provider@account = più account, switch automatico in cascata) [--ollama-plan pro|max|team] [--ollama-access local-signin|api-key] [--opencode-upgrade prompt|manual|skip|yes] [--upgrade-opencode] [--claude-install prompt|manual|skip|yes] [--install-claude-code] [--preset bilanciato|risparmio|qualita|locale] [--budget 2] [--dry-run] [--mock] [--yes] [--force] [--global|--project] [--out file]
   mpo doctor [--test-models]  rileva OpenCode/provider/env/config, verifica i modelli (--test-models: prova reale)
   mpo config [--cli|--web] [--port 4317] [--no-open]
+  Dopo il salvataggio OpenCode viene ricaricato da solo; con --no-reload no (setup, config CLI, rollback)
                  senza flag chiede: 1 CLI wizard (Invio) oppure 2 Web locale
   Globale (cartella utente) = tutti i progetti; un progetto con una propria configurazione usa la sua.
   mpo test [--mock]  valida, discovery, simula cascata/fallback
@@ -370,7 +379,7 @@ try {
   if (cmd === "setup") await setup();
   else if (cmd === "doctor") await doctor();
   else if (cmd === "test") await testCmd();
-  else if (cmd === "rollback") { const r = rollbackLatest(outFile); console.log(`✓ Ripristinato ${r.outFile} da ${r.restoredFrom}`); }
+  else if (cmd === "rollback") { const r = rollbackLatest(outFile); console.log(`✓ Ripristinato ${r.outFile} da ${r.restoredFrom}`); await applyConfig(); }
   else if (cmd === "config") await configCmd();
   else help();
 } catch (e) { console.error("Errore:", e.message); process.exitCode = 1; }
