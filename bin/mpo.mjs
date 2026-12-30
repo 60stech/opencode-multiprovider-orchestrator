@@ -4,7 +4,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { PROVIDER_DEFINITIONS, definitionById, validateConfig, executeCascade } from "../src/core.mjs";
 import { discoverModels } from "../src/discovery.mjs";
 import { PRESETS, detectEnv, buildConfig, summarizeConfig, diffSummary, writeConfigWithBackup, rollbackLatest, readConfig } from "../src/setup.mjs";
@@ -13,6 +13,7 @@ import { opencodeCommand, opencodeExec } from "../src/opencode-command.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 import { promptMasked, saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "../src/credentials.mjs";
 import { checkForUpdate, updateMessage } from "../src/update-check.mjs";
+import { ensureAgentPack } from "../src/agent-pack-install.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -238,7 +239,7 @@ async function setup() {
   if (flag("dry-run")) { console.log("\nDry-run: niente scritto."); rl?.close(); return; }
   if (rl) { const ok = await rl.question("\nScrivo configurazione e agent-pack (backup automatico)? [S/n]: "); if (/^n/i.test(ok.trim())) { console.log("Annullato, niente scritto."); rl.close(); return; } }
   rl?.close();
-  const res = writeConfigWithBackup(config, outFile);
+  const res = writeConfigWithBackup(config, outFile); const pack = ensureAgentPack(dirname(outFile), config); if (pack.installed.length) console.log("✓ Agent-pack installato/aggiornato nel progetto: " + pack.installed.length + " file.");
   console.log(`\n✓ Config: ${res.outFile}${res.backup ? `\n✓ Backup precedente: ${res.backup}` : ""}\n✓ Agent pack: ${res.packDir}`);
   console.log("\nPronto. Prossimi passi:\n  1. Copia agent-pack/.opencode nel tuo progetto (o usa --out nella cartella progetto)\n  2. Da PowerShell/terminale nel progetto:  opencode\n  3. Controllo:  mpo doctor    Test:  mpo test    Modifica config:  mpo config  (chiede CLI o Web)");
 }
@@ -303,6 +304,7 @@ function openBrowser(url) {
   }
 }
 async function configCmd() {
+  const pack = ensureAgentPack(process.cwd()); if (pack.installed.length) console.log("✓ Prerequisito: agent-pack installato nel progetto (" + pack.installed.length + " file). Ora configurazione.");
   const choice = await chooseConfigInterface();
   if (choice === "cli") {
     const cfg = readConfig(outFile);

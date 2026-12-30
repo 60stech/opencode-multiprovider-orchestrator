@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.14
+- Plugin: agent-pack auto-installato nel progetto all avvio se mancante, mai sovrascritto.
+
 ## 0.1.13
 - Web: sezione Provider collassabile ed elenco modelli di ciascun provider collassabile chiuso di default con conteggio.
 
