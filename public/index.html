@@ -38,17 +38,18 @@ import { addProvider, addCascadeEntry, moveEntry, removeEntry, updateEntry, upda
 const $ = id => document.getElementById(id);
 let definitions = [], claudeStatus = null, state = { providers: [], tasks: {}, policy: { maxFallbacks: 2, budgetUsd: 2, reviewerDifferentFromCoder: true }, discovered: {} };
 const TASKS = ["orchestration","planning","implementation","debugging","review","research","testing","documentation","gis"];
-const MOCK = {"github-copilot":["mock-sonnet","mock-versatile","mock-light"],"chatgpt":["mock-gpt-strong","mock-gpt-fast"],"claude-agent":["opus","sonnet","haiku"],"ollama-cloud":["mock-glm:cloud","mock-deepseek:cloud","mock-kimi:cloud"],"opencode-go":["mock-go-coder","mock-go-fast"],"openrouter":["mock/or-model-a","mock/or-model-b"],"ollama":["mock-local-8b","mock-local-32b"],"lmstudio":["mock-lmstudio"],"vllm":["mock-vllm"],"mock":["mock-a","mock-b"]};
+const MOCK = {"github-copilot":["mock-sonnet","mock-versatile","mock-light"],"muse-api":["muse-spark-1.3","muse-wonder-1.0"],"chatgpt":["mock-gpt-strong","mock-gpt-fast"],"claude-agent":["opus","sonnet","haiku"],"ollama-cloud":["mock-glm:cloud","mock-deepseek:cloud","mock-kimi:cloud"],"opencode-go":["mock-go-coder","mock-go-fast"],"openrouter":["mock/or-model-a","mock/or-model-b"],"ollama":["mock-local-8b","mock-local-32b"],"lmstudio":["mock-lmstudio"],"vllm":["mock-vllm"],"mock":["mock-a","mock-b"]};
 async function loadDefs(){
   try{ const r = await fetch("/api/providers"); definitions = (await r.json()).definitions; }
   catch{ definitions = Object.keys(MOCK).map(id=>({id,label:id,authType:"mock"})); }
   $("defSelect").innerHTML = definitions.map(d=>`<option value="${d.id}">${d.label} — ${d.authType}</option>`).join("");
   $("taskSelect").innerHTML = TASKS.map(t=>`<option>${t}</option>`).join("");
   // demo seed
-  for (const id of ["github-copilot","ollama-cloud","ollama","claude-agent"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
-  for (const p of state.providers) await discover(p);
-  state.tasks = { implementation:[{providerInstanceId:state.providers[0].instanceId,modelId:"mock-versatile",maxAttempts:1,estimatedCostUsd:.04},{providerInstanceId:state.providers[1].instanceId,modelId:"mock-glm:cloud",maxAttempts:1,estimatedCostUsd:.02},{providerInstanceId:state.providers[2].instanceId,modelId:"mock-local-32b",maxAttempts:1,estimatedCostUsd:0}],
-    review:[{providerInstanceId:state.providers[1].instanceId,modelId:"mock-kimi:cloud",maxAttempts:1,estimatedCostUsd:.03}] };
+  for (const id of ["github-copilot","muse-api","ollama-cloud","ollama","claude-agent"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
+  render();
+  for (const p of state.providers) { await discover(p); render(); }
+  state.tasks = { implementation:[{providerInstanceId:state.providers[0].instanceId,modelId:"mock-versatile",maxAttempts:1,estimatedCostUsd:.04},{providerInstanceId:state.providers[2].instanceId,modelId:"mock-glm:cloud",maxAttempts:1,estimatedCostUsd:.02},{providerInstanceId:state.providers[3].instanceId,modelId:"mock-local-32b",maxAttempts:1,estimatedCostUsd:0}],
+    review:[{providerInstanceId:state.providers[2].instanceId,modelId:"mock-kimi:cloud",maxAttempts:1,estimatedCostUsd:.03}] };
   $("taskSelect").value="implementation"; await refreshClaudeStatus(); render();
 }
 async function discover(p){
