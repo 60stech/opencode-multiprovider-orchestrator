@@ -1,7 +1,7 @@
 // MultiProvider Orchestrator by 60s Tech — core (no credentials, no prompt/code logging)
 
 export const PROVIDER_DEFINITIONS = [
-  { id: "github-copilot", label: "Muse Pro", authType: "oauth-subscription", opencodeProviderId: "github-copilot", discovery: "opencode-cli", plan: "Copilot Pro/Pro+/Max/Business", note: "Device OAuth in OpenCode /connect. Models depend on account/plan/policy." },
+  { id: "github-copilot", label: "Github Copilot", authType: "oauth-subscription", opencodeProviderId: "github-copilot", discovery: "opencode-cli", plan: "Copilot Pro/Pro+/Max/Business", note: "Device OAuth in OpenCode /connect. Models depend on account/plan/policy." },
   { id: "chatgpt", label: "ChatGPT Plus/Pro", authType: "oauth-subscription", opencodeProviderId: "openai", discovery: "opencode-cli", plan: "ChatGPT Plus/Pro", note: "OpenCode: connect OpenAI, choose Sign in with ChatGPT. Usage counts against plan." },
   { id: "claude-agent", label: "Claude Agent (provider integrato OpenCode)", authType: "official-client", opencodeProviderId: "claude-agent", discovery: "opencode-cli", plan: "Claude Pro/Max", note: "Integrated OpenCode provider, not a separate Anthropic plugin. Requires Claude Code prerequisite + claude auth login, then opencode auth login claude-agent." },
   { id: "ollama-cloud", label: "Ollama piano mensile (Pro/Max/Team)", authType: "monthly-plan", opencodeProviderId: "ollama", discovery: "ollama-monthly-plan", baseURL: "http://127.0.0.1:11434", plan: "Ollama Pro/Max/Team", planOptions: ["pro","max","team"], defaultPlan: "pro", defaultAccessMethod: "local-signin", accessMethods: [
