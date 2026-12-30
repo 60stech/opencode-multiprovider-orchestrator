@@ -4,7 +4,7 @@
 
 **OpenCode plugin/runtime** that coordinates agents across providers: configure one or more providers, discover models dynamically from each account/provider, define an ordered cascade per task, and fall back when a provider hits a limit.
 
-> Version **0.1.2 beta**. Mock/local automated tests pass; in-session OpenCode fallback and real-account discovery still need field verification. Read “Honest limits” before using it on important projects.
+> Version **0.1.3 beta**. Mock/local automated tests pass; in-session OpenCode fallback and real-account discovery still need field verification. Read “Honest limits” before using it on important projects.
 
 ## ⚡ Install the plugin from OpenCode
 
@@ -92,7 +92,7 @@ node scripts/orchestrate.mjs "Implement a feature"
 Commands: `mpo setup|doctor|config|test|rollback`. `mpo config` without flags asks CLI/Web; browser UI is optional.
 
 ## Providers
-Copilot Pro OAuth · ChatGPT Plus/Pro OAuth · Claude Agent integrated OpenCode provider (Claude Code prerequisite + login) · **Ollama monthly plan Pro/Max/Team** (`ollama-cloud`: recommended local signin `:cloud`, API key only optional direct access) · OpenCode Go · pay-as-you-go API keys (OpenRouter/Anthropic/OpenAI/Gemini/custom) · local Ollama/LM Studio/vLLM keyless · Mock demo.
+Muse OAuth · Muse API (Meta Model API, MODEL_API_KEY) · ChatGPT Plus/Pro OAuth · Claude Agent integrated OpenCode provider (Claude Code prerequisite + login) · **Ollama monthly plan Pro/Max/Team** (`ollama-cloud`: recommended local signin `:cloud`, API key only optional direct access) · OpenCode Go · pay-as-you-go API keys (OpenRouter/Anthropic/OpenAI/Gemini/custom) · local Ollama/LM Studio/vLLM keyless · Mock demo.
 
 Discovery: `opencode models <provider>`, OpenAI-compatible `/models`, local Ollama `/api/tags` (monthly-plan signin filters `:cloud` models), direct Ollama `https://ollama.com/api/tags`, declared mock. Timestamped cache; failures are explicit, never silent mock substitution.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — 2026-12-30
+
+- Fix Windows OpenCode detection/discovery: Node child processes now launch `opencode.cmd` instead of the extensionless/PowerShell shim, so the wizard finds OpenCode when it is already in PATH. Provider label clarified as Muse (Free/Pro/Pro+/Max/Business), and Muse API (Meta Model API, `MODEL_API_KEY`) added as a separate provider.
+
+
 ## 0.1.2 — 2026-12-30
 
 - Correct installation order in guide/README: run `opencode reload` before `opencode plugin list` after installing or removing the plugin.
