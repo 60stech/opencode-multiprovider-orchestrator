@@ -14,7 +14,7 @@
     "mpo": "node bin/mpo.mjs"
   },
   "type": "module",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "bin": {
     "mpo": "bin/mpo.mjs",
     "opencode-multiprovider-orchestrator": "bin/mpo.mjs"
@@ -57,7 +57,8 @@
   },
   "exports": {
     ".": "./src/index.mjs",
-    "./server": "./src/index.mjs"
+    "./server": "./src/index.mjs",
+    "./tui": "./src/tui.tsx"
   },
   "publishConfig": {
     "access": "public"
