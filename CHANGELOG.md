@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.9
+- Web fix: UI logic e pricing incorporati inline in index.html (niente import moduli separati che su Windows lasciavano menu provider/task vuoti).
+
 ## 0.1.8
 - Multi-account per TUTTI i provider: istanza = provider + `accountLabel` (etichetta da OpenCode /connect). Cascate possono contenere stesso provider più account; su quota/429 MPO fa `opencode auth switch <provider> <account>` e riprova account successivo, con cooldown account esaurito. CLI: `--providers github-copilot@personale,github-copilot@lavoro`; Web: campo Account per istanza, aggiungi provider due volte.
 
