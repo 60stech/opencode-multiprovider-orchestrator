@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { definitionById } from "./core.mjs";
 import { opencodeCommand } from "./opencode-command.mjs";
+import { enrichModels, loadPricingCatalog } from "./pricing.mjs";
 const execFileP = promisify(execFile);
 
 export class ModelCache {
@@ -85,6 +86,8 @@ export async function discoverModels(instance, opts = {}) {
     models = parseOpenAICompatibleModels(await fetchJson(`${base}/models`, { envVar: instance.envVar || def.envVar }));
     source = `${base}/models`;
   }
-  const result = { ok: true, providerInstanceId: instance.instanceId, definitionId: def.id, source, models };
+  const catalog = opts.mock || opts.pricing === false ? null : await loadPricingCatalog({ fetchImpl: opts.pricingFetch });
+  models = enrichModels(def, models, catalog);
+  const result = { ok: true, providerInstanceId: instance.instanceId, definitionId: def.id, source, models, pricingSource: catalog ? "Models.dev + prezzi noti provider" : "prezzi noti provider / n/d" };
   return opts.cache ? opts.cache.set(cacheKey, result) : { ...result, fetchedAt: Date.now(), fetchedAtIso: new Date().toISOString() };
 }

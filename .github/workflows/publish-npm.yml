@@ -1,24 +1,22 @@
 name: Publish to npm
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
-  group: publish-npm-${{ github.ref }}
+  group: publish-npm-main
   cancel-in-progress: false
 
 jobs:
   publish:
     name: Publish @60stech/opencode-multiprovider-orchestrator
     runs-on: ubuntu-latest
-    # Configure this GitHub Environment with required reviewers and deployment
-    # branches/tags limited to v* tags. The same environment name must be used
-    # in npm Trusted Publisher settings.
     environment: npm
 
     steps:
@@ -44,51 +42,54 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Verify tag matches package version
+      - name: Check whether this version is already on npm
+        id: version
         shell: bash
         run: |
           set -euo pipefail
           PACKAGE_NAME="$(node -p "require('./package.json').name")"
           PACKAGE_VERSION="$(node -p "require('./package.json').version")"
-          if [ "${GITHUB_EVENT_NAME}" = "release" ]; then
-            TAG_NAME="${{ github.event.release.tag_name }}"
-          else
-            TAG_NAME="${GITHUB_REF_NAME}"
-          fi
-          echo "Package: ${PACKAGE_NAME}@${PACKAGE_VERSION}"
-          echo "Tag: ${TAG_NAME}"
           test "${PACKAGE_NAME}" = "@60stech/opencode-multiprovider-orchestrator"
-          test "${TAG_NAME}" = "v${PACKAGE_VERSION}"
-
-      - name: Preview package contents
-        run: npm pack --dry-run
-
-      - name: Publish to npm with provenance
-        shell: bash
-        run: |
-          set -euo pipefail
-          PACKAGE_NAME="$(node -p "require('./package.json').name")"
-          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
-
-          # Trusted Publisher can only be configured after the package exists
-          # on npm. For the very first release, do not fail the GitHub release:
-          # warn clearly and skip publishing until Christian publishes the
-          # first version manually with 2FA and configures Trusted Publisher.
-          if ! PACKAGE_OUTPUT="$(npm view "${PACKAGE_NAME}" name 2>&1)"; then
-            if printf '%s\n' "${PACKAGE_OUTPUT}" | grep -Eq 'E404|404 Not Found|is not in this registry'; then
-              echo "::warning title=npm package does not exist yet::${PACKAGE_NAME} is not on npm yet, so Trusted Publishing cannot be configured or used. Skipping npm publish for ${PACKAGE_VERSION} without failing this release. Publish the first version manually with 2FA, configure npm Trusted Publisher for 60stech/opencode-multiprovider-orchestrator, workflow publish-npm.yml, environment npm, then future versions will publish through GitHub Actions OIDC."
-              exit 0
-            fi
-            printf '%s\n' "${PACKAGE_OUTPUT}" >&2
-            exit 1
-          fi
-
+          echo "name=${PACKAGE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${PACKAGE_VERSION}" >> "$GITHUB_OUTPUT"
           if VERSION_OUTPUT="$(npm view "${PACKAGE_NAME}@${PACKAGE_VERSION}" version 2>&1)"; then
-            echo "${PACKAGE_NAME}@${PACKAGE_VERSION} is already published; skipping duplicate publish."
-            exit 0
-          elif ! printf '%s\n' "${VERSION_OUTPUT}" | grep -Eq 'E404|404 Not Found|is not in this registry|No match found for version'; then
+            echo "${PACKAGE_NAME}@${PACKAGE_VERSION} already published; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif printf '%s\n' "${VERSION_OUTPUT}" | grep -Eq 'E404|404 Not Found|is not in this registry|No match found for version'; then
+            echo "${PACKAGE_NAME}@${PACKAGE_VERSION} is new; will publish."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
             printf '%s\n' "${VERSION_OUTPUT}" >&2
             exit 1
           fi
 
-          npm publish --access public --provenance
+      - name: Preview package contents
+        if: steps.version.outputs.publish == 'true'
+        run: npm pack --dry-run
+
+      - name: Publish to npm with provenance
+        if: steps.version.outputs.publish == 'true'
+        run: npm publish --access public --provenance
+
+      - name: Create GitHub release
+        if: steps.version.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v${PACKAGE_VERSION}"
+          ZIP="opencode-multiprovider-orchestrator-${PACKAGE_VERSION}.zip"
+          zip -qr "${ZIP}" . -x '.git/*' 'node_modules/*' "${ZIP}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; skipping."
+          else
+            gh release create "${TAG}" \
+              "docs/guida-multiprovider-orchestrator.pdf" \
+              "${ZIP}" \
+              --target "${GITHUB_SHA}" \
+              --title "${PACKAGE_VERSION} MultiProvider Orchestrator plugin per OpenCode" \
+              --generate-notes \
+              --latest
+          fi

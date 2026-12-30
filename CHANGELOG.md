@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.5 — 2026-12-30
+
+- After model discovery, CLI and Web show input/output prices per 1M tokens, estimated task cost, pricing source and the recommended model for the selected task marked `(*)`. Prices come from Models.dev (24h cache) plus known provider prices; unverifiable prices stay `n/d`. Github Copilot Free `auto` is shown as plan-credit based with no exposed model price; local models show zero marginal cost.
+
+
+## 0.1.4 — 2026-12-30
+
+- Provider label set to Github Copilot (Free/Pro/Pro+/Max/Business), separate from Muse API.
+- GitHub Actions now publishes automatically on push to `main` when `package.json` contains a version not yet on npm; existing versions are skipped. It also creates the matching GitHub Release with guide PDF and ZIP.
+
+
 ## 0.1.3 — 2026-12-30
 
 - Fix Windows OpenCode detection/discovery: Node child processes now launch `opencode.cmd` instead of the extensionless/PowerShell shim, so the wizard finds OpenCode when it is already in PATH. Provider label clarified as Muse (Free/Pro/Pro+/Max/Business), and Muse API (Meta Model API, `MODEL_API_KEY`) added as a separate provider.
