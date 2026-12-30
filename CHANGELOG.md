@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.16
+- Github Copilot Free: se discovery modelli fallisce/non espone elenco, modello auto dichiarato invece di errore.
+
 ## 0.1.15
 - Auto-configura: provider ruotati tra task (OpenRouter/Copilot/Ollama ecc. usati davvero), OpenCode solo orchestrazione/fallback finale; fix instanceId.
 
