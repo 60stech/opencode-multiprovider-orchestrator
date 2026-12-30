@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.26
+- Plugin governa modello orchestratore dalla cascata configurata, non selezione sessione OpenCode.
+
 ## 0.1.25
 - Web config parte con Mock disabilitato, discovery reale default.
 
