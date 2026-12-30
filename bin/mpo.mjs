@@ -13,6 +13,7 @@ import { opencodeCommand, opencodeExec } from "../src/opencode-command.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 import { promptMasked, saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "../src/credentials.mjs";
 import { checkForUpdate, updateMessage } from "../src/update-check.mjs";
+import { ensureAgentPack } from "../src/agent-pack-install.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -303,6 +304,7 @@ function openBrowser(url) {
   }
 }
 async function configCmd() {
+  const pack = ensureAgentPack(process.cwd()); if (pack.installed.length) console.log("✓ Prerequisito: agent-pack installato nel progetto (" + pack.installed.length + " file). Ora configurazione.");
   const choice = await chooseConfigInterface();
   if (choice === "cli") {
     const cfg = readConfig(outFile);
