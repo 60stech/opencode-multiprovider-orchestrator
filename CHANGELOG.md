@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.27
+- Orchestration OpenCode risolve modello provider opencode, non fallback GitHub/OpenRouter.
+
 ## 0.1.26
 - Plugin governa modello orchestratore dalla cascata configurata, non selezione sessione OpenCode.
 
