@@ -21,7 +21,7 @@ button.sec{background:transparent;color:inherit;border:1px solid var(--b)}.row{d
 <section><h2>2. Cascata per task</h2>
 <label>Task</label><select id="taskSelect"></select>
 <div id="cascade"></div>
-<button id="addEntry">+ Aggiungi fallback</button>
+<button id="autoConfigBtn">Auto-configura tutti i task</button> <button id="addEntry">+ Aggiungi fallback</button>
 <label><input type="checkbox" id="reviewerDiff" checked style="width:auto"> Reviewer diverso dal coder</label>
 <div class="row"><div><label>Budget totale USD</label><input id="budget" type="number" step="0.1" value="2"></div>
 <div><label>Max fallback</label><input id="maxFb" type="number" min="0" max="5" value="2"></div></div>
@@ -117,7 +117,6 @@ const TASK_PROFILES = {
   research: { inputTokens: 40000, outputTokens: 5000, quality: 0.65, cost: 0.35 },
   testing: { inputTokens: 30000, outputTokens: 4000, quality: 0.55, cost: 0.45 },
   documentation: { inputTokens: 20000, outputTokens: 5000, quality: 0.45, cost: 0.55 },
-  gis: { inputTokens: 40000, outputTokens: 5000, quality: 0.75, cost: 0.25 },
 };
 const norm = s => String(s || "").toLowerCase().replace(/[._]/g, "-");
 function catalogModel(catalog, definitionId, modelId) {
@@ -208,7 +207,7 @@ function formatModelLabel(model, { recommended = false, task = "implementation" 
 
 const $ = id => document.getElementById(id);
 let definitions = [], claudeStatus = null, connectedProviders = new Set(), state = { providers: [], tasks: {}, policy: { maxFallbacks: 2, budgetUsd: 2, reviewerDifferentFromCoder: true }, discovered: {} };
-const TASKS = ["orchestration","planning","implementation","debugging","review","research","testing","documentation","gis"];
+const TASKS = ["orchestration","planning","implementation","debugging","review","research","testing","documentation"];
 const MOCK = {"github-copilot":["mock-sonnet","mock-versatile","mock-light"],"muse-api":["muse-spark-1.3","muse-wonder-1.0"],"chatgpt":["mock-gpt-strong","mock-gpt-fast"],"claude-agent":["opus","sonnet","haiku"],"ollama-cloud":["mock-glm:cloud","mock-deepseek:cloud","mock-kimi:cloud"],"opencode-go":["mock-go-coder","mock-go-fast"],"openrouter":["mock/or-model-a","mock/or-model-b"],"ollama":["mock-local-8b","mock-local-32b"],"lmstudio":["mock-lmstudio"],"vllm":["mock-vllm"],"mock":["mock-a","mock-b"]};
 async function loadDefs(){
   try{ const r = await fetch("/api/providers"); definitions = (await r.json()).definitions; }
@@ -304,6 +303,7 @@ function render(){
 function currentConfig(){ state.policy={maxFallbacks:+$("maxFb").value,budgetUsd:+$("budget").value,reviewerDifferentFromCoder:$("reviewerDiff").checked}; return exportConfig(state); }
 $("addProvider").onclick=async()=>{const d=definitions.find(x=>x.id===$("defSelect").value); state=addProvider(state,d); if(d.id==="claude-agent") await refreshClaudeStatus(); await discover(state.providers.at(-1)); render();};
 $("taskSelect").onchange=render;
+$("autoConfigBtn").onclick=()=>{const usable=state.providers.filter(p=>(state.discovered?.[p.id]?.models||[]).length); if(!usable.length){$("out").textContent="Prima fai Test / aggiorna modelli su almeno un provider.";return;} for(const task of TASKS){const ranked=usable.map(p=>({p,rec:recommendModel(state.discovered[p.id].models,task)})).filter(x=>x.rec); const primary=ranked[0]; if(!primary) continue; const sameProvider=usable.filter(p=>p.definitionId===primary.p.definitionId); const entries=sameProvider.map(p=>({providerInstanceId:p.id,modelId:primary.rec.id,maxAttempts:1,cooldownSec:300})); const other=ranked.find(x=>x.p.definitionId!==primary.p.definitionId); if(other) entries.push({providerInstanceId:other.p.id,modelId:other.rec.id,maxAttempts:1,cooldownSec:300}); state.tasks[task]=entries;} render(); $("out").textContent="Auto-configurazione pronta: per ogni task modello suggerito (*) + tutti gli account dello stesso provider in fallback + un provider diverso. Controlla e premi Salva configurazione.";};
 $("addEntry").onclick=()=>{state=addCascadeEntry(state,$("taskSelect").value);render();};
 $("saveBtn").onclick=async()=>{try{const r=await fetch("/api/save",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(currentConfig())});const j=await r.json();$("out").textContent=j.ok?("Configurazione salvata in "+j.file+(j.backup?" · backup: "+j.backup:"")):("Errore salvataggio: "+JSON.stringify(j));}catch(e){$("out").textContent="Errore salvataggio: "+e.message;}};
 $("exportBtn").onclick=()=>{$("io").value=JSON.stringify(currentConfig(),null,2);};
