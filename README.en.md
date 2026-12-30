@@ -4,7 +4,7 @@
 
 **OpenCode plugin/runtime** that coordinates agents across providers: configure one or more providers, discover models dynamically from each account/provider, define an ordered cascade per task, and fall back when a provider hits a limit.
 
-> Version **0.1.3 beta**. Mock/local automated tests pass; in-session OpenCode fallback and real-account discovery still need field verification. Read “Honest limits” before using it on important projects.
+> Version **0.1.4 beta**. Mock/local automated tests pass; in-session OpenCode fallback and real-account discovery still need field verification. Read “Honest limits” before using it on important projects.
 
 ## ⚡ Install the plugin from OpenCode
 
