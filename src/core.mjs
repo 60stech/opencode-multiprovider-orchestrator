@@ -141,7 +141,7 @@ export async function executeCascade({ task, cascade, runner, policy = {}, coold
         return { ok: true, entry, result: out?.result ?? null, spentUsd: spent, log };
       } catch (err) {
         const c = classifyError(err);
-        const cooldownSec = err.retryAfterMs ? Math.ceil(err.retryAfterMs / 1000) : (entry.cooldownSec ?? c.cooldownSec);
+        const cooldownSec = Math.max(300, err.retryAfterMs ? Math.ceil(err.retryAfterMs / 1000) : (entry.cooldownSec ?? c.cooldownSec));
         log.push(sanitizeEvent({ type: "error", task, provider: entry.providerInstanceId, model: entry.modelId, attempt, kind: c.kind, status: err.status ?? null, cooldownSec }));
         if (attempt < attempts && c.retryable) continue;
         cooldown.set(entry.providerInstanceId, entry.modelId, cooldownSec, now());
