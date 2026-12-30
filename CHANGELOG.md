@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.19
+- Auto-configura orchestration: OpenCode reale instanceId primario, non OpenRouter.
+
 ## 0.1.18
 - Discovery OpenCode: current-session senza CLI. Copilot: auto fallback, provider non saltato.
 
