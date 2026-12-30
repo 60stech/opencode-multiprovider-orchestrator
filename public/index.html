@@ -50,7 +50,7 @@ function addProvider(state, definition) {
   return { ...state, providers: [...state.providers, instance] };
 }
 function modelsForProvider(state, providerInstanceId) {
-  return state.discovered?.[providerInstanceId]?.models || [];
+  const prov=state.providers.find(p=>(p.instanceId||p.id)===providerInstanceId); if(prov?.definitionId==="opencode") return [{id:"current-session",name:"current-session"}]; return state.discovered?.[providerInstanceId]?.models || [];
 }
 function addCascadeEntry(state, task) {
   const first = state.providers[0];
