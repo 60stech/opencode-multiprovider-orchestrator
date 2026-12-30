@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROVIDER_DEFINITIONS, TASK_TYPES, validateConfig, generateAgentPack } from "./core.mjs";
+import { writeConfigWithBackup } from "./setup.mjs";
 import { discoverModels, ModelCache } from "./discovery.mjs";
 import { runOrchestration, mockAgentRunner } from "./orchestrator.mjs";
 import { checkForUpdate } from "./update-check.mjs";
@@ -64,6 +65,13 @@ return createServer(async (req, res) => {
       if (mock) return send(res, 200, { ok: true, envVar, storage: apiKeyStorageDescription(), mock: true });
       try { return send(res, 200, await saveApiKey(envVar, String(value || "").trim())); }
       catch (e) { return send(res, 400, { ok: false, error: e.message }); }
+    }
+    if (url.pathname === "/api/save" && req.method === "POST") {
+      const cfg = await body(req); const v = validateConfig(cfg);
+      if (!v.ok) return send(res, 400, v);
+      const outFile = join(process.cwd(), "multiprovider-orchestrator.json");
+      const written = writeConfigWithBackup(cfg, outFile);
+      return send(res, 200, { ok: true, file: outFile, backup: written.backup || null });
     }
     if (url.pathname === "/api/validate" && req.method === "POST") return send(res, 200, validateConfig(await body(req)));
     if (url.pathname === "/api/agent-pack" && req.method === "POST") {

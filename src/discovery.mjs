@@ -89,7 +89,7 @@ export async function discoverModels(instance, opts = {}) {
     source = `${base}/models`;
   }
   const catalog = opts.mock || opts.pricing === false ? null : await loadPricingCatalog({ fetchImpl: opts.pricingFetch });
-  models = enrichModels(def, models, catalog);
+  models = enrichModels(def, models, catalog).sort((a,b)=>a.id.localeCompare(b.id));
   const result = { ok: true, providerInstanceId: instance.instanceId, definitionId: def.id, source, models, pricingSource: catalog ? "Models.dev + prezzi noti provider" : "prezzi noti provider / n/d" };
   return opts.cache ? opts.cache.set(cacheKey, result) : { ...result, fetchedAt: Date.now(), fetchedAtIso: new Date().toISOString() };
 }
