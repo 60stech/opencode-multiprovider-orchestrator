@@ -10,7 +10,7 @@ export default Plugin.define({
   id: "60stech.multiprovider-orchestrator",
   async setup(ctx) {
     await ctx.storage.set("loaded", true);
-    await ctx.storage.set("version", "0.1.19");
+    await ctx.storage.set("version", "0.1.20");
     try { const r = ensureAgentPack(process.cwd()); if (r.installed.length) console.error("[MultiProvider Orchestrator] Agent-pack installato nel progetto: " + r.installed.join(", ")); } catch {}
     try {
       const ac = new AbortController();
