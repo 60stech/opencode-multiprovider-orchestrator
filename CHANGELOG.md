@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.28
+- Configurazione globale (cartella utente) ereditata da tutti i progetti, con configurazione propria opzionale per singolo progetto: scelta in Web e CLI (`--global` / `--project`).
+- Plugin: usa la cartella del progetto aperto, non quella in cui è partito il servizio OpenCode.
+- Plugin: i modelli degli agenti si applicano anche se l'orchestratore non ha un modello reale; i subagenti non vengono più trasformati in orchestrator.
+- Plugin: nessun file scritto nei progetti senza configurazione propria; errori riportati nei log invece che ignorati.
+- Verifica modelli: riconoscimento al salvataggio (Web e CLI, forzabile), prova reale con "Prova modello" o `mpo doctor --test-models`.
+- Discovery compatibile con OpenCode 2.7 (`opencode models` senza argomenti); Copilot non finge più `auto` quando la discovery fallisce.
+- Auto-configura: l'orchestratore riceve un modello reale, `current-session` resta fallback finale.
+- Orchestratore con OpenCode `current-session` al primo posto: usa il modello selezionato in OpenCode, non il primo modello `opencode/*` dell'elenco (0.1.27) né GitHub/OpenRouter.
+- Test: il controllo aggiornamenti non scrive più una falsa versione 0.2.0 nella cache dell'utente.
+
 ## 0.1.27
 - Orchestration OpenCode risolve modello provider opencode, non fallback GitHub/OpenRouter.
 

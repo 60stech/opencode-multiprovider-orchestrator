@@ -138,8 +138,8 @@ export function openCodeUpgradePlan(opencodeVersion = "") {
 }
 
 /**
- * Verify integrated provider presence. `opencode models claude-agent` succeeding means
- * provider present and connected; prerequisite/login errors also prove provider presence.
+ * Verify integrated provider presence. `opencode models` listing claude-agent/* means
+ * provider present and connected (OpenCode 2.7 takes no provider argument); prerequisite/login errors also prove provider presence.
  * Unknown-provider errors / old version mean provider missing.
  */
 export async function detectClaudeAgentProvider({ runner, mock = false, mockScenario = "ready" } = {}) {
@@ -158,16 +158,16 @@ export async function detectClaudeAgentProvider({ runner, mock = false, mockScen
   catch { return { providerId: "claude-agent", integrated: true, separatePlugin: false, opencodeInstalled: false, opencodeVersion: null,
     providerPresent: false, state: "opencode-missing", upgradePlan: openCodeUpgradePlan("") }; }
   let modelsResult;
-  try { modelsResult = await run(opencodeCommand(), ["models", "claude-agent"], { timeout: 30000 }); }
+  try { modelsResult = await run(opencodeCommand(), ["models"], { timeout: 30000 }); }
   catch (e) { modelsResult = { ok: false, stdout: e.stdout || "", stderr: e.stderr || "", error: e.message }; }
   const text = `${modelsResult.stdout || ""}\n${modelsResult.stderr || ""}\n${modelsResult.error || ""}`;
   const claudeCode = await detectClaudeCode({ runner });
-  if (modelsResult.ok) {
-    const models = text.split(/\r?\n/).map(x => x.trim().replace(/^claude-agent\//, "")).filter(Boolean);
+  const models = String(modelsResult.stdout || "").split(/\r?\n/).map(x => x.trim()).filter(x => x.startsWith("claude-agent/")).map(x => x.slice("claude-agent/".length));
+  if (modelsResult.ok && models.length) {
     return { providerId: "claude-agent", integrated: true, separatePlugin: false, opencodeInstalled: true, opencodeVersion: version,
       providerPresent: true, state: "ready", models, claudeCode };
   }
-  if (/claude code is not installed|not logged in|claude auth login|too old/i.test(text) || (versionAtLeast(version, CLAUDE_AGENT_MIN_OPENCODE) && claudeCode.installed === false)) {
+  if (/claude code is not installed|not logged in|claude auth login|too old/i.test(text) || versionAtLeast(version, CLAUDE_AGENT_MIN_OPENCODE)) {
     return { providerId: "claude-agent", integrated: true, separatePlugin: false, opencodeInstalled: true, opencodeVersion: version,
       providerPresent: true, state: claudeCode.installed ? "login-required" : "prerequisite-missing", error: sanitizeLogLine(text.trim().split("\n")[0]), claudeCode };
   }

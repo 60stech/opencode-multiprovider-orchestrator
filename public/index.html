@@ -29,6 +29,7 @@ button.sec{background:transparent;color:inherit;border:1px solid var(--b)}.row{d
 
 <section><h2>3. Verifica, simulazione, export</h2>
 <button id="validate">Valida config</button> <button id="simulate" class="sec">Simula orchestrazione (mock, 429 sul coder)</button>
+<label>Dove vale questa configurazione</label><select id="scopeSelect"><option value="global">Globale — tutti i progetti senza una propria configurazione</option><option value="project">Solo questo progetto — ha la precedenza sulla globale</option></select><div class="small" id="scopeInfo"></div>
 <button id="saveBtn">Salva configurazione</button> <button id="exportBtn" class="sec">Export JSON</button> <button id="importBtn" class="sec">Import JSON</button>
 <label>Config JSON (senza credenziali)</label><textarea id="io" rows="10"></textarea>
 <pre id="out">Pronto.</pre></section>
@@ -74,7 +75,7 @@ function updateEntry(state, task, index, patch) {
 }
 function exportConfig(state) {
   const { discovered, ...rest } = state;
-  const oc=rest.providers.find(p=>p.definitionId==="opencode"); const tasks={}; for(const [t,entries] of Object.entries(rest.tasks||{})){ const clean=(entries||[]).filter(e=>!(oc&&e.providerInstanceId===(oc.instanceId||oc.id)&&e.modelId==="current-session"&&!(t==="orchestration"&&entries.indexOf(e)===0))); tasks[t]=oc?[...clean,{providerInstanceId:oc.instanceId||oc.id,modelId:"current-session",maxAttempts:1,cooldownSec:300,automaticFinalFallback:true}]:clean; } return { version: 1, providers: rest.providers, tasks, policy: rest.policy };
+  const oc=rest.providers.find(p=>p.definitionId==="opencode"); const tasks={}; for(const [t,entries] of Object.entries(rest.tasks||{})){ const clean=(entries||[]).filter(e=>!(oc&&e.providerInstanceId===(oc.instanceId||oc.id)&&e.modelId==="current-session"&&!(t==="orchestration"&&entries.indexOf(e)===0))); tasks[t]=oc&&!clean.some(e=>e.modelId==="current-session")?[...clean,{providerInstanceId:oc.instanceId||oc.id,modelId:"current-session",maxAttempts:1,cooldownSec:300,automaticFinalFallback:true}]:clean; } return { version: 1, providers: rest.providers, tasks, policy: rest.policy };
 }
 
 function updateProvider(state, index, patch) {
@@ -207,21 +208,40 @@ function formatModelLabel(model, { recommended = false, task = "implementation" 
 
 const $ = id => document.getElementById(id);
 let definitions = [], claudeStatus = null, connectedProviders = new Set(), state = { providers: [], tasks: {}, policy: { maxFallbacks: 2, budgetUsd: 2, reviewerDifferentFromCoder: true }, discovered: {} };
+let modelChecks = {};
+const checkKey = e => e.providerInstanceId+"/"+e.modelId;
+const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const CHECK_STYLE = {verified:["✓","#16a34a"],recognized:["✓","#60a5fa"],session:["⚠","#f59e0b"],unrecognized:["✗","#f87171"],error:["✗","#f87171"]};
+function checkBadge(e){ const c=modelChecks[checkKey(e)]; if(!c) return "Modello non ancora verificato"; const [mark,color]=CHECK_STYLE[c.status]||["·","inherit"]; return `<span style="color:${color}">${mark} ${esc(c.message)}${c.detail?" — "+esc(c.detail):""}</span>`; }
+function mergeChecks(models){ for(const m of models||[]){ const old=modelChecks[m.key]; if(!(m.status==="recognized"&&(old?.status==="verified"||old?.status==="error"))) modelChecks[m.key]=m; } }
+async function checkModels(){ try{ const r=await fetch("/api/check-models",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({config:currentConfig(),mock:$("mock").checked})}); mergeChecks((await r.json()).models); render(); }catch{} }
+async function testEntry(e){ modelChecks[checkKey(e)]={status:"unknown",message:"prova in corso..."}; render();
+  try{ const r=await fetch("/api/test-model",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({config:currentConfig(),entry:e,mock:$("mock").checked})}); const j=await r.json(); modelChecks[checkKey(e)]=j.status?j:{status:"error",message:j.error||"prova non riuscita"}; }
+  catch(err){ modelChecks[checkKey(e)]={status:"error",message:"prova non riuscita: "+err.message}; } render(); }
 const TASKS = ["orchestration","planning","implementation","debugging","review","research","testing","documentation"];
 const MOCK = {"github-copilot":["mock-sonnet","mock-versatile","mock-light"],"muse-api":["muse-spark-1.3","muse-wonder-1.0"],"chatgpt":["mock-gpt-strong","mock-gpt-fast"],"claude-agent":["opus","sonnet","haiku"],"ollama-cloud":["mock-glm:cloud","mock-deepseek:cloud","mock-kimi:cloud"],"opencode-go":["mock-go-coder","mock-go-fast"],"openrouter":["mock/or-model-a","mock/or-model-b"],"ollama":["mock-local-8b","mock-local-32b"],"lmstudio":["mock-lmstudio"],"vllm":["mock-vllm"],"mock":["mock-a","mock-b"]};
+let savedConfig="", currentScope="global";
+function applyConfig(loaded){ const usedIds=new Set(Object.values(loaded.tasks||{}).flat().map(e=>e.providerInstanceId)); state={providers:(loaded.providers||[]).filter(p=>p.definitionId==="opencode"||usedIds.has(p.instanceId||p.id)),tasks:loaded.tasks||{},policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false;  savedConfig=JSON.stringify(currentConfig()); }
+function showScope(j){ currentScope=j.scope; $("scopeSelect").value=j.scope; $("scopeSelect").querySelector('[value="project"]').disabled=!j.targets.project;
+  $("scopeInfo").textContent=(j.error?"Configurazione non leggibile — "+j.error+". ":"")+"File: "+j.targets[j.scope]+(j.scope==="project"&&!j.config?" (non esiste ancora: il progetto eredita la globale)":"")+(j.targets.project?"":" · Per personalizzare un progetto avvia mpo config dalla sua cartella."); }
+$("scopeSelect").onchange=async()=>{ const scope=$("scopeSelect").value;
+  try{ const j=await (await fetch("/api/config?scope="+scope)).json();
+    if(j.config&&savedConfig!==JSON.stringify(currentConfig())&&!confirm("Ci sono modifiche non salvate. Caricare la configurazione "+(scope==="global"?"globale":"del progetto")+" e perderle?")){ $("scopeSelect").value=currentScope; return; }
+    showScope(j); if(j.config){ applyConfig(j.config); render(); for(const p of state.providers){ await discover(p); } render(); await checkModels(); }
+  }catch(e){ $("scopeSelect").value=currentScope; $("out").textContent="Errore: "+e.message; } };
 async function loadDefs(){
   try{ const r = await fetch("/api/providers"); definitions = (await r.json()).definitions; }
   catch{ definitions = Object.keys(MOCK).map(id=>({id,label:id,authType:"mock"})); }
   $("defSelect").innerHTML = definitions.map(d=>`<option value="${d.id}">${d.label} — ${d.authType}</option>`).join("");
   $("taskSelect").innerHTML = TASKS.map(t=>`<option>${t}</option>`).join("");
-  let loaded=null; try{ const j=await (await fetch("/api/config")).json(); if(j.ok&&j.config) loaded=j.config; }catch{}
-  if(loaded){ const usedIds=new Set(Object.values(loaded.tasks||{}).flat().map(e=>e.providerInstanceId)); state={providers:(loaded.providers||[]).filter(p=>p.definitionId==="opencode"||usedIds.has(p.instanceId||p.id)),tasks:loaded.tasks||{},policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false; }
+  let loaded=null; try{ const j=await (await fetch("/api/config")).json(); showScope(j); if(j.ok&&j.config) loaded=j.config; }catch{}
+  if(loaded) applyConfig(loaded);
   else for (const id of ["opencode"]) { const d=definitions.find(x=>x.id===id); if(d) state=addProvider(state,d); }
   render();
   try{ const r=await fetch("/api/opencode-auth"); connectedProviders=new Set((await r.json()).connected||[]); render(); }catch{}
   for (const p of state.providers) { await discover(p); render(); }
   if(!loaded) state.tasks={orchestration:[{providerInstanceId:state.providers[0].instanceId,modelId:"current-session",maxAttempts:1,cooldownSec:300}]};
-  $("taskSelect").value="implementation"; await refreshClaudeStatus(); render();
+  $("taskSelect").value="implementation"; await refreshClaudeStatus(); render(); await checkModels();
 }
 async function discover(p){
   const mock = $("mock").checked;
@@ -284,7 +304,7 @@ function render(){
   document.querySelectorAll("[data-discover]").forEach(b=>b.onclick=async()=>{await discover(state.providers[+b.dataset.discover]);render();});
   document.querySelectorAll("[data-claude-status]").forEach(b=>b.onclick=async()=>{await refreshClaudeStatus();render();});
   document.querySelectorAll("[data-opencode-upgrade]").forEach(b=>b.onclick=upgradeOpenCodeFromWeb);
-  document.querySelectorAll("[data-opencode-manual]").forEach(b=>b.onclick=()=>{const st=claudeStatus; $("out").textContent=`Claude Agent è provider integrato OpenCode.\nAggiornamento manuale ufficiale:\n${st?.provider?.upgradePlan?.displayCommand||"opencode upgrade"}\n\nPoi verifica:\nopencode --version\nopencode models claude-agent`;});
+  document.querySelectorAll("[data-opencode-manual]").forEach(b=>b.onclick=()=>{const st=claudeStatus; $("out").textContent=`Claude Agent è provider integrato OpenCode.\nAggiornamento manuale ufficiale:\n${st?.provider?.upgradePlan?.displayCommand||"opencode upgrade"}\n\nPoi verifica:\nopencode --version\nopencode models`;});
   document.querySelectorAll("[data-claude-install]").forEach(b=>b.onclick=installClaudeFromWeb);
   document.querySelectorAll("[data-claude-manual]").forEach(b=>b.onclick=()=>{const st=claudeStatus; $("out").textContent=`Installazione manuale ufficiale (${st?.installPlan?.shell||"OS"}):\n${st?.installPlan?.manualCommand||st?.installPlan?.displayCommand||""}\n\nPoi verifica: claude --version\nLogin utente: claude auth login\nRimozione solo istruzioni ufficiali:\n${(st?.uninstallInstructions||[]).join("\n")}`;});
   document.querySelectorAll("[data-claude-skip]").forEach(b=>b.onclick=()=>{const removed=state.providers.filter(p=>p.definitionId==="claude-agent").map(p=>p.instanceId); state.providers=state.providers.filter(p=>p.definitionId!=="claude-agent"); for(const t of Object.keys(state.tasks)) state.tasks[t]=(state.tasks[t]||[]).filter(e=>!removed.includes(e.providerInstanceId)); render();});
@@ -294,10 +314,11 @@ function render(){
   $("cascade").innerHTML = cascade.map((e,i)=>`<div class="cascade"><b>${i+1}.</b>
     <div><label>Provider</label><select data-p="${i}">${state.providers.map(p=>`<option value="${p.instanceId}" ${p.instanceId===e.providerInstanceId?"selected":""}>${p.label}</option>`).join("")}</select></div>
     <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${(()=>{const discovered=modelsForProvider(state,e.providerInstanceId); const ms=e.modelId&&!discovered.some(m=>m.id===e.modelId)?[{id:e.modelId,name:e.modelId+" (salvato, discovery in corso)"},...discovered]:discovered; const rec=recommendModel(discovered,task); return ms.map(m=>`<option value="${m.id}" ${m.id===e.modelId?"selected":""} ${m.id===rec?.id?'style="color:#16a34a;font-weight:700"':""}>${formatModelLabel(m,{recommended:m.id===rec?.id,task})}</option>`).join("");})()||'<option value="">— fai discovery —</option>'}</select></div>
-    <div><button class="sec" data-rec="${i}" title="Ripristina modello suggerito (*)" style="color:#16a34a;font-weight:700">↺ (*)</button> <button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button></div></div>`).join("") || "<p>Cascata vuota.</p>";
-  document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.p,{providerInstanceId:s.value});render();});
-  document.querySelectorAll("[data-m]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.m,{modelId:s.value});});
-  document.querySelectorAll("[data-rec]").forEach(b=>b.onclick=()=>{const i=+b.dataset.rec; const e=(state.tasks[task]||[])[i]; const rec=recommendModel(modelsForProvider(state,e.providerInstanceId),task); if(rec){state=updateEntry(state,task,i,{modelId:rec.id}); render();}});
+    <div><button class="sec" data-rec="${i}" title="Ripristina modello suggerito (*)" style="color:#16a34a;font-weight:700">↺ (*)</button> <button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button> <button class="sec" data-test="${i}" title="Invia un prompt minimo reale: consuma pochi token">Prova modello</button></div><div class="small" style="grid-column:1/-1">${checkBadge(e)}</div></div>`).join("") || "<p>Cascata vuota.</p>";
+  document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.p,{providerInstanceId:s.value});render();checkModels();});
+  document.querySelectorAll("[data-test]").forEach(b=>b.onclick=()=>testEntry(state.tasks[task][+b.dataset.test]));
+  document.querySelectorAll("[data-m]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.m,{modelId:s.value});render();checkModels();});
+  document.querySelectorAll("[data-rec]").forEach(b=>b.onclick=()=>{const i=+b.dataset.rec; const e=(state.tasks[task]||[])[i]; const rec=recommendModel(modelsForProvider(state,e.providerInstanceId),task); if(rec){state=updateEntry(state,task,i,{modelId:rec.id}); render(); checkModels();}});
   document.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{state=moveEntry(state,task,+b.dataset.up,-1);render();});
   document.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{state=moveEntry(state,task,+b.dataset.down,1);render();});
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{state=removeEntry(state,task,+b.dataset.del);render();});
@@ -306,9 +327,18 @@ function currentConfig(){ state.policy={maxFallbacks:+$("maxFb").value,budgetUsd
 $("addProvider").onclick=async()=>{const d=definitions.find(x=>x.id===$("defSelect").value); state=addProvider(state,d); if(d.id==="claude-agent") await refreshClaudeStatus(); await discover(state.providers.at(-1)); render();};
 $("taskSelect").onchange=render;
 $("restoreRecBtn").onclick=()=>{for(const task of TASKS){(state.tasks[task]||[]).forEach((e,i)=>{const rec=recommendModel(modelsForProvider(state,e.providerInstanceId),task); if(rec) state=updateEntry(state,task,i,{modelId:rec.id});});} render(); $("out").textContent="Modelli suggeriti (*) ripristinati in tutti i task. Controlla e premi Salva configurazione.";};
-$("autoConfigBtn").onclick=()=>{if(!state.providers.some(p=>p.definitionId==="opencode")){state.providers.unshift({instanceId:"opencode-1",definitionId:"opencode",label:"OpenCode (modello sessione corrente)"}); state.discovered["opencode-1"]={ok:true,models:[{id:"current-session",name:"current-session"}],source:"opencode-session"};} const pid=p=>p.instanceId||p.id; const ocId=pid(state.providers.find(p=>p.definitionId==="opencode")); if(!state.discovered[ocId]) state.discovered[ocId]={ok:true,models:[{id:"current-session",name:"current-session"}],source:"opencode-session"}; const usable=state.providers.filter(p=>p.definitionId!=="opencode"&&(state.discovered?.[pid(p)]?.models||[]).length); if(!usable.length){$("out").textContent="Prima fai Test / aggiorna modelli su almeno un provider.";return;} const used={}; TASKS.forEach((task,ti)=>{const ranked=usable.map(p=>({p,rec:recommendModel(state.discovered[pid(p)].models,task)})).filter(x=>x.rec).sort((a,b)=>((b.p.priority?1:0)-(a.p.priority?1:0))||((a.rec.estimatedTaskCostUsd??0.05)+(used[a.p.definitionId]||0)*0.02)-((b.rec.estimatedTaskCostUsd??0.05)+(used[b.p.definitionId]||0)*0.02)); const primary=ranked[0]; if(!primary) return; used[primary.p.definitionId]=(used[primary.p.definitionId]||0)+1; const sameProvider=usable.filter(p=>p.definitionId===primary.p.definitionId); const entries=sameProvider.map(p=>({providerInstanceId:pid(p),modelId:primary.rec.id,maxAttempts:1,cooldownSec:300})); const other=ranked.find(x=>x.p.definitionId!==primary.p.definitionId); if(other) entries.push({providerInstanceId:pid(other.p),modelId:other.rec.id,maxAttempts:1,cooldownSec:300}); if(task==="orchestration") entries.unshift({providerInstanceId:ocId,modelId:"current-session",maxAttempts:1,cooldownSec:300}); state.tasks[task]=entries;}); render(); $("out").textContent="Auto-configurazione pronta: account indicati/prioritari prima, poi provider ruotati per task in base a costo stimato/uso, modello suggerito (*), tutti gli account stesso provider, provider diverso e OpenCode finale. Controlla e premi Salva configurazione.";};
+$("autoConfigBtn").onclick=()=>{if(!state.providers.some(p=>p.definitionId==="opencode")){state.providers.unshift({instanceId:"opencode-1",definitionId:"opencode",label:"OpenCode (modello sessione corrente)"}); state.discovered["opencode-1"]={ok:true,models:[{id:"current-session",name:"current-session"}],source:"opencode-session"};} const pid=p=>p.instanceId||p.id; const ocId=pid(state.providers.find(p=>p.definitionId==="opencode")); if(!state.discovered[ocId]) state.discovered[ocId]={ok:true,models:[{id:"current-session",name:"current-session"}],source:"opencode-session"}; const usable=state.providers.filter(p=>p.definitionId!=="opencode"&&(state.discovered?.[pid(p)]?.models||[]).length); if(!usable.length){$("out").textContent="Prima fai Test / aggiorna modelli su almeno un provider.";return;} const used={}; TASKS.forEach((task,ti)=>{const ranked=usable.map(p=>({p,rec:recommendModel(state.discovered[pid(p)].models,task)})).filter(x=>x.rec).sort((a,b)=>((b.p.priority?1:0)-(a.p.priority?1:0))||((a.rec.estimatedTaskCostUsd??0.05)+(used[a.p.definitionId]||0)*0.02)-((b.rec.estimatedTaskCostUsd??0.05)+(used[b.p.definitionId]||0)*0.02)); const primary=ranked[0]; if(!primary) return; used[primary.p.definitionId]=(used[primary.p.definitionId]||0)+1; const sameProvider=usable.filter(p=>p.definitionId===primary.p.definitionId); const entries=sameProvider.map(p=>({providerInstanceId:pid(p),modelId:primary.rec.id,maxAttempts:1,cooldownSec:300})); const other=ranked.find(x=>x.p.definitionId!==primary.p.definitionId); if(other) entries.push({providerInstanceId:pid(other.p),modelId:other.rec.id,maxAttempts:1,cooldownSec:300}); state.tasks[task]=entries;}); render(); checkModels(); $("out").textContent="Auto-configurazione pronta: account indicati/prioritari prima, poi provider ruotati per task in base a costo stimato/uso, modello suggerito (*), tutti gli account stesso provider, provider diverso e OpenCode finale. Controlla e premi Salva configurazione.";};
 $("addEntry").onclick=()=>{state=addCascadeEntry(state,$("taskSelect").value);render();};
-$("saveBtn").onclick=async()=>{try{const r=await fetch("/api/save",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(currentConfig())});const j=await r.json();$("out").textContent=j.ok?("Configurazione salvata in "+j.file+(j.backup?" · backup: "+j.backup:"")):("Errore salvataggio: "+JSON.stringify(j));}catch(e){$("out").textContent="Errore salvataggio: "+e.message;}};
+$("saveBtn").onclick=async()=>{
+  const save=force=>fetch(`/api/save?scope=${$("scopeSelect").value}&force=${force?1:0}&mock=${$("mock").checked?1:0}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(currentConfig())}).then(r=>r.json());
+  try{ $("out").textContent="Verifica modelli e salvataggio..."; let j=await save(false);
+    if(j.error==="models-unrecognized"){ mergeChecks(j.models); render();
+      const names=j.unrecognized.map(m=>`- ${m.key} (${m.tasks.join(", ")})`).join("\n");
+      if(!confirm(`Modelli non riconosciuti da OpenCode:\n${names}\n\nSalvare comunque?`)){ $("out").textContent="Non salvato. Modelli non riconosciuti:\n"+names; return; }
+      j=await save(true); }
+    if(j.ok){ mergeChecks(j.models); savedConfig=JSON.stringify(currentConfig()); showScope(await (await fetch("/api/config?scope="+j.scope)).json()); render(); }
+    $("out").textContent=j.ok?("Configurazione salvata in "+j.file+(j.backup?" · backup: "+j.backup:"")+"\nPer applicarla esegui: opencode reload"):("Errore salvataggio: "+JSON.stringify(j));
+  }catch(e){$("out").textContent="Errore salvataggio: "+e.message;}};
 $("exportBtn").onclick=()=>{$("io").value=JSON.stringify(currentConfig(),null,2);};
 $("importBtn").onclick=()=>{try{const c=JSON.parse($("io").value); state={...state,providers:c.providers||[],tasks:c.tasks||{},policy:c.policy||state.policy}; render(); $("out").textContent="Import ok. Rifai discovery per popolare i dropdown modelli.";}catch(e){$("out").textContent="Import errore: "+e.message;}};
 $("validate").onclick=async()=>{try{const r=await fetch("/api/validate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(currentConfig())}); $("out").textContent=JSON.stringify(await r.json(),null,2);}catch(e){$("out").textContent="Server non attivo: avvia npm start per validazione reale. Config:\n"+JSON.stringify(currentConfig(),null,2);}};
