@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.1 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.2 beta**. Test automatici mock/locali superati; fallback dentro una sessione OpenCode reale e discovery con account reali vanno ancora verificati sul campo. Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -12,8 +12,8 @@ Prerequisiti: **OpenCode V2**, Node.js 20+, almeno un provider/piano/API key/mod
 
 ```powershell
 opencode plugin add @60stech/opencode-multiprovider-orchestrator
-opencode plugin list
 opencode reload
+opencode plugin list
 ```
 
 Poi configura provider e cascate. `mpo config` chiede se vuoi wizard **CLI** o interfaccia **Web** locale:
@@ -28,7 +28,9 @@ Se hai installato la CLI globale da npm (`npm install -g @60stech/opencode-multi
 mpo config
 ```
 
-> Pacchetto npm scoped: **`@60stech/opencode-multiprovider-orchestrator`** (organizzazione npm `60stech`). Finché la pubblicazione npm beta non è live/verificata, usa l’alternativa GitHub qui sotto; non usare il nome senza scope `@60stech/`.
+> Pacchetto npm scoped: **`@60stech/opencode-multiprovider-orchestrator`** (organizzazione npm `60stech`). Dopo `plugin add`, esegui prima `opencode reload`: senza reload, `plugin list` può non mostrare ancora il plugin appena installato.
+>
+> Windows PowerShell: se `opencode` viene bloccato perché `opencode.ps1` non può essere caricato, abilita una volta gli script locali per il tuo utente con `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`, riapri PowerShell, oppure usa `opencode.cmd`.
 
 Alternativa GitHub (sempre disponibile dal repository):
 
@@ -64,8 +66,8 @@ Rimozione:
 
 ```powershell
 opencode plugin remove @60stech/opencode-multiprovider-orchestrator
-opencode plugin list
 opencode reload
+opencode plugin list
 ```
 
 📘 **Guida beginner scaricabile (PDF):** [docs/guida-multiprovider-orchestrator.pdf](docs/guida-multiprovider-orchestrator.pdf)  

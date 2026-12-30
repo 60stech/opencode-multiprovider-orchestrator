@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — 2026-12-30
+
+- Correct installation order in guide/README: run `opencode reload` before `opencode plugin list` after installing or removing the plugin.
+- Document Windows PowerShell execution-policy workaround (`RemoteSigned` for current user or `opencode.cmd`).
+- Publish workflow now triggers only on GitHub Release publication, avoiding duplicate tag+release runs.
+
+
 ## 0.1.1 — 2026-12-30
 
 - Fix Windows test paths so the CLI test suite runs correctly on Windows.
