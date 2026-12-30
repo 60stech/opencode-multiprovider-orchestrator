@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.18
+- Discovery OpenCode: current-session senza CLI. Copilot: auto fallback, provider non saltato.
+
 ## 0.1.17
 - Rilevamento account connessi: riconosce GitHub Copilot anche se auth list mostra nome display invece id.
 
