@@ -62,6 +62,70 @@ async function apiCmd() {
   for (const s of ["SIGINT", "SIGTERM"]) process.once(s, () => { close(); process.exit(0); });
 }
 
+async function claudeCmd() {
+  const c = await import("../src/claude-accounts.mjs"), { claudeUsage } = await import("../src/claude-usage.mjs");
+  const file = c.openCodeConfigFile(), config = c.readOpenCodeConfig(file), action = args[1], accounts = c.accountsIn(config || {});
+  const manual = (next) => `${file} contiene commenti: per non perderli non lo modifico. Aggiungi tu questo blocco, poi esegui opencode reload:\n\n${JSON.stringify({ providers: { "claude-agent": next.providers["claude-agent"] } }, null, 2)}`;
+  if (action === "list") {
+    const [states, usage] = await Promise.all([Promise.all(accounts.map((a) => c.status(a.dir))), claudeUsage({ accounts })]);
+    accounts.forEach((a, i) => console.log(`${states[i].loggedIn ? "✓" : "✗"} ${a.name}  ${a.dir}\n    ${states[i].loggedIn ? `${states[i].email || "account collegato"} · piano ${states[i].subscriptionType || "n/d"}${((e) => !e ? "" : e.expired ? ` · ⚠ accesso scaduto: mpo claude login ${a.name}` : ` · ${e.soon ? "⚠ " : ""}accesso fino al ${e.text}`)(c.expiry(states[i]))}` : `non collegato: mpo claude login ${a.name}`}\n    ${usage[i].meters.map((m) => `${m.label} ${Math.round(m.percent)}%`).join(" · ") || "limiti n/d"}\n    ${a.rotates ? "in rotazione automatica" : a.models.length ? `${a.models.length} modelli da scegliere nei gruppi` : "account predefinito"}`));
+    return;
+  }
+  if (action === "login") {
+    const name = args[2] || (accounts.length === 1 ? accounts[0].name : ""), account = accounts.find((a) => a.name === name);
+    if (!account) throw new Error(`Indica quale account: mpo claude login <${accounts.map((a) => a.name).join("|")}>`);
+    if (!input.isTTY) throw new Error("mpo claude login va eseguito in un terminale: serve il tuo accesso nel browser");
+    const before = await c.status(account.dir);
+    if (before.missing) throw new Error("Claude Code non trovato: installalo, poi riprova (mpo doctor)");
+    console.log(`Nuovo accesso per "${name}" (${account.dir})${before.email ? `: usa ${before.email}` : ""}.\n${c.noBrowser() ? "Qui non c'è un browser: apri sul tuo PC il link che compare e, se ricevi un codice, incollalo in questo terminale." : "Si apre il browser."} Se sei già dentro con un altro account Claude, apri il link in una finestra in incognito.\n`);
+    const code = await c.login(account.dir), after = await c.status(account.dir);
+    if (code !== 0 || !after.loggedIn) throw new Error("Accesso non completato: riprova con lo stesso comando");
+    for (const a of accounts.filter((x) => x !== account)) if (c.sameAccount(after, await c.status(a.dir))) console.log(`⚠ È lo stesso account di "${a.name}": ripeti il comando ed entra con quello giusto.`);
+    if (before.email && !c.sameAccount({ ...before, loggedIn: true }, after)) console.log(`⚠ Prima era ${before.email}, ora è ${after.email}: se non è voluto, ripeti il comando.`);
+    console.log(`✓ Accesso rinnovato${c.expiry(after) ? `, valido fino al ${c.expiry(after).text}` : ""}. Gruppi e modelli restano come sono.`);
+    return;
+  }
+  if (action !== "add" && action !== "remove") { console.log("Uso:\n  mpo claude add [nome] [--rotate]   accede a un altro account Claude e lo aggiunge a OpenCode\n  mpo claude login <nome>            rifà l'accesso quando scade (principale per il primo)\n  mpo claude list                    account, piano, scadenza e limiti usati\n  mpo claude remove <nome>           lo toglie da OpenCode; la cartella e l'accesso restano"); return; }
+  if (action === "remove") {
+    if (!config) throw new Error(`${file} contiene commenti: togli l'account a mano`);
+    const r = c.removeAccount(config, args[2]), mpo = readConfig(effectiveFile());
+    const used = Object.entries(mpo?.tasks || {}).filter(([, rows]) => rows.some((e) => r.models.includes(e.modelId))).map(([task]) => task);
+    const backup = c.saveOpenCodeConfig(r.config, file);
+    console.log(`✓ Account ${args[2]} tolto da OpenCode (backup: ${backup})\n  L'accesso resta in ${c.folderOf(args[2])}`);
+    if (used.length) console.log(`⚠ I suoi modelli sono ancora nei gruppi ${used.join(", ")}: toglili con mpo config --web`);
+    await applyConfig(); return;
+  }
+  if (!input.isTTY) throw new Error("mpo claude add va eseguito in un terminale: serve il tuo accesso nel browser");
+  if ((await c.status()).missing) throw new Error("Claude Code non trovato: installalo, poi riprova (mpo doctor)");
+  let name = args[2] && !args[2].startsWith("--") ? args[2] : "";
+  // A folder left by an interrupted sign-in is used again.
+  if (!name) name = c.nextName(accounts, (dir) => c.foreignFolder(dir));
+  if (!c.validName(name)) throw new Error("Nome non valido: usa lettere minuscole, numeri e trattini, al massimo 20 caratteri");
+  const dir = c.folderOf(name);
+  if (c.foreignFolder(dir)) throw new Error(`${dir} esiste già e non è di Claude Code: scegli un altro nome`);
+  const rl = createInterface({ input, output });
+  let rotate = flag("rotate");
+  try {
+    console.log(`Nuovo account Claude: ${name}\nCartella: ${dir} (il tuo accesso attuale non cambia)\n\n⚠ Usa solo account tuoi o che sei autorizzato a usare. Prima di alternarli per superare i limiti controlla i termini di Anthropic.\n`);
+    if (!rotate) rotate = (await rl.question("Come vuoi usarlo?\n  1. Modelli separati, che scegli tu nei gruppi MPO (Invio)\n  2. Rotazione: al limite OpenCode passa all'altro account\n> ")).trim() === "2";
+    if (!(await c.status(dir)).loggedIn) await rl.question((c.noBrowser() ? "\nQui non c'è un browser: apri sul tuo PC il link che compare e, se ricevi un codice, incollalo in questo terminale." : "\nSi apre il browser.") + " Se sei già dentro con un altro account Claude, esci oppure apri il link in una finestra in incognito.\nInvio per continuare, Ctrl+C per annullare: ");
+  } finally { rl.close(); }
+  let me = await c.status(dir);
+  if (!me.loggedIn) { await c.login(dir); me = await c.status(dir); }
+  if (!me.loggedIn) throw new Error("Accesso non completato: non ho cambiato nulla. Riprova con lo stesso comando");
+  for (const a of accounts.filter((x) => x.dir !== dir)) if (c.sameAccount(me, await c.status(a.dir))) throw new Error(`È lo stesso account di "${a.name}": non ho cambiato OpenCode. Per accedere con un altro:\n  ${process.platform === "win32" ? `$env:CLAUDE_CONFIG_DIR = "${c.absolute(dir)}"; claude auth logout; Remove-Item Env:CLAUDE_CONFIG_DIR` : `CLAUDE_CONFIG_DIR="${c.absolute(dir)}" claude auth logout`}\npoi ripeti mpo claude add ${name}`);
+  console.log(`✓ Accesso riuscito (piano ${me.subscriptionType || "n/d"})`);
+  // The same models as the main account; the four families when OpenCode cannot list them.
+  const known = new Set(accounts.flatMap((a) => a.models)), listed = rotate ? [] : await discoverModels({ instanceId: "claude", definitionId: "claude-agent" }, {}).then((d) => d.source === "opencode models" ? d.models : []).catch(() => []);
+  const next = c.addAccount(config || {}, name, { rotate, ids: listed.map((m) => m.id).filter((id) => !known.has(id)) });
+  if (!config) { console.log(manual(next)); return; }
+  const backup = c.saveOpenCodeConfig(next, file);
+  console.log(`✓ Aggiunto a ${file}${backup ? ` (backup: ${backup})` : ""}`);
+  await applyConfig();
+  if (!(await detectOpenCodeConnectedProviders()).has("claude-agent")) console.log("Se Claude Agent non è ancora collegato: opencode auth login claude-agent");
+  console.log(rotate ? "I modelli Claude che usi già passano all'altro account quando raggiungono il limite." : `Ora esegui mpo config --web: in ogni riga scegli "Claude Agent · ${name}" come provider, poi il modello.`);
+}
+
 async function sh(file, a) { try { const c = file === "opencode.cmd" ? opencodeExec(a) : { file, args: a }; const { stdout } = await execFileP(c.file, c.args, { timeout: 15000, windowsHide: true }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
 async function detect() {
   const oc = await sh(opencodeCommand(), ["--version"]);
@@ -392,6 +456,7 @@ Uso:
   mpo api [--host IP] [--port 4318] [--auto-approve]   espone i modelli MPO come API OpenAI-compatibile
   mpo api key    crea una nuova chiave per l'API (la precedente non vale più)
   mpo api stats [--days 30]   token usati dai client, composizione e strumenti mai usati
+  mpo claude add [nome] [--rotate]   accede a un altro account Claude e lo aggiunge a OpenCode (anche: login <nome>, list, remove <nome>)
 Installa da OpenCode:  opencode plugin add @60stech/opencode-multiprovider-orchestrator
 Poi configura:  npx @60stech/opencode-multiprovider-orchestrator config  (oppure mpo config)
 Alternativa GitHub:  opencode plugin add github:60stech/opencode-multiprovider-orchestrator`);
@@ -403,5 +468,6 @@ try {
   else if (cmd === "rollback") { const r = rollbackLatest(outFile); console.log(`✓ Ripristinato ${r.outFile} da ${r.restoredFrom}`); await applyConfig(); }
   else if (cmd === "config") await configCmd();
   else if (cmd === "api") await apiCmd();
+  else if (cmd === "claude") await claudeCmd();
   else help();
 } catch (e) { console.error("Errore:", e.message); process.exitCode = 1; }

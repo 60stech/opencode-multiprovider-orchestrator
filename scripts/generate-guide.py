@@ -266,8 +266,9 @@ pages.append(p)
 p=Page("VS Code in modalità API")
 p.p("VS Code usa i modelli scelti da MPO, con catene e fallback. I file li modifica l'editor, sul PC dove lavori.")
 p.h("1. Avvia l'API")
-p.code(["mpo api                     # VS Code sullo stesso PC","mpo api --host <IP del PC>  # VS Code su un altro PC"])
+p.code(["mpo api                        # stesso PC","mpo api --host <IP-Tailscale>  # altri PC, con Tailscale","mpo api --host <IP-LAN>        # altri PC, senza Tailscale"])
 p.bullets([
+"IP-Tailscale: tailscale ip -4. IP-LAN: ipconfig (Linux: hostname -I).",
 "Al primo avvio compare la chiave API: copiala, non viene più mostrata. Nuova chiave: mpo api key.",
 "Lascia aperto il terminale: se OpenCode si chiude, l'API lo riavvia.",
 "Serve MPO 0.1.31 o successivo."])
@@ -276,7 +277,7 @@ p.bullets([
 "mpo/auto: consigliato, MPO sceglie il gruppo a ogni richiesta.",
 "mpo/coding, mpo/research, mpo/review: sempre Sviluppo, Analisi o Revisione.",
 "mpo/agent: OpenCode completo. Lavora sui file del PC di MPO e risponde solo a quel PC."])
-p.callout("Solo in una rete fidata", "Il traffico non è cifrato: usa l'API in casa, in ufficio o in VPN, mai aperta su Internet. Non condividere la chiave.")
+p.callout("Con o senza Tailscale", "Con Tailscale il traffico è cifrato e funziona anche fuori casa. Senza, non è cifrato: solo in una rete fidata, mai aperta su Internet.")
 pages.append(p)
 #17 copilot and cline
 p=Page("VS Code: Copilot e Cline")
@@ -350,14 +351,24 @@ p.code(["Questa chat invia circa 50k token a richiesta","1. Istruzioni lunghe: 3
 p.bullets(["Accorcia il file indicato.","Disattiva gli strumenti inutili dall'icona nella chat.","Riscrivi mpo tips in una chat nuova e confronta."])
 p.muted("Esempi abbreviati. I comandi consigliano soltanto: non cambiano nulla e non giudicano se le risposte erano giuste.")
 pages.append(p)
-#22 example
+#22 claude accounts
+p=Page("Più account Claude")
+p.p("Ogni account ha una propria cartella di Claude Code. Il login lo fai tu nel browser: MPO non vede le credenziali.")
+p.code(["mpo claude add        # nuovo account: 01, 02...","mpo claude login 01   # rifà l'accesso scaduto","mpo claude list       # piano, scadenza, limiti","mpo claude remove 01  # lo toglie da OpenCode"])
+p.h("Usarlo nei gruppi")
+p.bullets(["Apri mpo config --web.","Come provider scegli Claude Agent · 01.","Scegli il modello, per esempio Claude Opus 5.6.","Per il fallback aggiungi una riga con l'altro account."])
+p.h("Linux e VPS")
+p.bullets(["Entra in SSH con l'utente che avvia OpenCode.","Apri sul tuo PC il link mostrato.","Se ricevi un codice, incollalo nel terminale."])
+p.callout("Regole","Usa solo account tuoi o autorizzati. Se il servizio serve ad altri, usa una chiave API e non il tuo abbonamento.")
+pages.append(p)
+#23 example
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
 p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","Scrivi /mpo on nella sessione."])
 p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.")
 pages.append(p)
-#23 limits checklist
+#24 limits checklist
 p=Page("Limiti onesti e checklist")
 p.h("Che cosa sapere")
 p.bullets([

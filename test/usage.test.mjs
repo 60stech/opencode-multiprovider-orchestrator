@@ -1,3 +1,5 @@
+import { createClaudeUsage, parseClaudeUsage, parseReset } from "../src/claude-usage.mjs";
+import { limitRows } from "../src/usage-report.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createUsageReader, formatReset, formatUsage, formatUsageShort, mainMeter, openCodeProvider, parseCopilot, parseOpenRouter, usageBar, usageLevel } from "../src/usage.mjs";
@@ -64,4 +66,32 @@ test("an account connected or removed shows up at once, even with recent rows in
   list = [...list, { id: "b", label: "due" }];
   assert.deepEqual((await read()).providers.map(p => p.account), ["uno", "due"]); await read(); assert.equal(calls, 3);
   list = [list[1]]; assert.equal((await read()).providers.length, 1);
+});
+
+test("every connected account gets a row, also when its limits cannot be read, as soon as it is connected", async () => {
+  const cred = (label) => ({ type: "credential", id: label, label });
+  let list = [{ id: "opencode", name: "OpenCode", connections: [cred("me")] }, { id: "openai", name: "OpenAI", connections: [{ type: "env", name: "OPENAI_API_KEY" }] }];
+  const resolved = [], integration = { list: async () => ({ data: list }), get: async () => ({ data: { connections: [] } }), connection: { resolve: async (c) => { resolved.push(c); } } };
+  const read = createUsageReader({ integration });
+  assert.deepEqual((await read()).providers, []);
+  list = [...list, { id: "claude-agent", name: "Claude Agent", connections: [cred("Claude Agent")] }, { id: "acme", connections: [cred("a"), cred("b")] }];
+  const { providers } = await read();
+  assert.deepEqual(providers.map((p) => p.label), ["Claude Agent", "acme (a)", "acme (b)"]); assert.match(providers[0].note, /Claude Code/); assert.ok(providers.every((p) => !p.meters.length));
+  assert.deepEqual(resolved, [], "their credentials are never read");
+});
+
+test("Claude plan: percentages from Claude Code's own /usage, remembered when a reading fails, never through a model", async () => {
+  const text = "You are currently using your subscription\n\nCurrent session: 14% used \u00b7 4h 27m of 5h \u00b7 resets Dec 31, 2pm (Europe/Rome)\nCurrent week (all models): 8% used \u00b7 day 7 of 7 \u00b7 resets Jan 1, 2027, 9:30am (Europe/Rome)\nCurrent week (Fable): 0% used\n\n  87%  Start fresh";
+  let time = Date.UTC(2026, 11, 31, 12), runs = 0, answer = async () => JSON.stringify({ num_turns: 0, total_cost_usd: 0, result: text });
+  const meters = parseClaudeUsage(text, time);
+  assert.deepEqual(meters.map((m) => [m.label, m.percent, m.resetsAt]), [["Sessione di 5 ore", 14, Date.UTC(2026, 11, 31, 13)], ["Settimana", 8, Date.UTC(2027, 0, 1, 8, 30)], ["Settimana, solo Fable", 0, null]]);
+  assert.equal(parseReset("Jan 2, 12am", "Europe/Rome", time), Date.UTC(2027, 0, 1, 23)); assert.equal(parseReset("Jul 1, 2027, 12pm", "Europe/Rome", time), Date.UTC(2027, 6, 1, 10)); assert.equal(parseReset("soon", "UTC", time), null); assert.deepEqual(parseClaudeUsage("Credit balance: 3"), []);
+  const read = createClaudeUsage({ run: () => { runs++; return answer(); }, now: () => time });
+  assert.equal((await Promise.all([read(), read()]))[0].length, 3); await read(); assert.equal(runs, 1);
+  time += 6 * 60_000; answer = async () => { throw new Error("offline"); }; assert.equal((await read()).length, 3); assert.equal(runs, 2);
+  time += 60 * 60_000; answer = async () => JSON.stringify({ num_turns: 1, total_cost_usd: 0.2, result: "hello" });
+  assert.deepEqual((await read()).map((m) => m.label), ["Settimana", "Settimana, solo Fable"], "the session has been reset since"); time += 60 * 60_000; await read(); assert.equal(runs, 3);
+  const integration = { list: async () => ({ data: [{ id: "claude-agent", name: "Claude Agent", connections: [{ type: "credential", label: "x" }] }] }), get: async () => ({ data: { connections: [] } }) };
+  const { providers } = await createUsageReader({ integration, local: { "claude-agent": async () => [{ account: "", meters }] } })();
+  assert.equal(mainMeter(providers[0]).percent, 14); const row = limitRows(providers, Date.UTC(2026, 11, 31, 12, 30))[0]; assert.deepEqual([row.name, row.used, row.percent, row.reset], ["Claude Agent", "14 / 100%", 14, "tra 30min"]);
 });

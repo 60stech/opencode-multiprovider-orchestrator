@@ -368,3 +368,16 @@ export function generateAgentPack(config) {
   files["opencode.jsonc"] = JSON.stringify({ $schema: "https://opencode.ai/config.json", experimental: { subagent_depth: 1 } }, null, 2) + "\n";
   return files;
 }
+
+// Claude accounts are extra models in OpenCode ("sonnet-01" is sonnet with account 01): the page shows them as accounts.
+/** accounts: [{ name, models }], the main one with no models of its own. "" is the main account. */
+export const claudeAccountOf = (accounts, modelId) => accounts.find((a) => a.models.includes(modelId))?.name || "";
+export function claudeModels(accounts, models, account) {
+  const own = accounts.find((a) => a.name === account && a.models.length)?.models;
+  return models.filter((m) => own ? own.includes(m.id) : !claudeAccountOf(accounts, m.id));
+}
+/** The same model with another account; the first one of that account when it has no such model. */
+export function claudeSwitch(accounts, models, modelId, account) {
+  const from = claudeAccountOf(accounts, modelId), base = from ? modelId.slice(0, -from.length - 1) : modelId, wanted = account ? `${base}-${account}` : base, list = claudeModels(accounts, models, account);
+  return (list.find((m) => m.id === wanted) || list[0])?.id || modelId;
+}

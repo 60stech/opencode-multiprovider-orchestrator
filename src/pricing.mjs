@@ -84,9 +84,21 @@ export async function loadBenchmarks({ fetchImpl = fetch, now = Date.now(), stor
   return benchmarkCache;
 }
 /** Models without a published score get a low one (first quarter), never an invented rank. */
+/**
+ * Claude Agent calls its newest models just "opus" or "sonnet": the version is only in the name ("Claude Opus 5.6").
+ * models: OpenCode's list. Returns id → { label, realId }, where realId is the name price lists and scores use.
+ */
+export function claudeNames(models) {
+  const mine = models.filter((m) => m.providerID === "claude-agent"), names = new Map(mine.map((m) => [m.id, m.name]));
+  return new Map(mine.flatMap((m) => {
+    // A second account's model is named by the user's configuration: the version comes from the model it points to.
+    const label = names.get(m.modelID) || m.name;
+    return /^Claude \w+ \d/.test(label || "") ? [[m.id, { label, realId: label.toLowerCase().replace(/[ .]+/g, "-") }]] : [];
+  }));
+}
 export function addQuality(models, benchmarks) {
   if (!benchmarks) return models;
-  return models.map(m => { const found = benchmarks.scores.get(norm(m.id)) || benchmarks.scores.get(modelFamily(m.id)); return { ...m, quality: { ...(found || benchmarks.unknown) } }; });
+  return models.map(m => { const id = m.realId || m.id, found = benchmarks.scores.get(norm(id)) || benchmarks.scores.get(modelFamily(id)); return { ...m, quality: { ...(found || benchmarks.unknown) } }; });
 }
 function catalogModel(catalog, definitionId, modelId) {
   if (!catalog) return null;
@@ -113,15 +125,15 @@ export async function loadPricingCatalog({ fetchImpl = fetch, force = false, now
 }
 export function enrichModels(definition, models, catalog = null, checkedAt = new Date().toISOString()) {
   return models.map(model => {
-    let pricing = null, capabilities = {};
+    const priced = model.realId || model.id; let pricing = null, capabilities = {};
     if (["ollama", "lmstudio", "vllm"].includes(definition.id)) {
       pricing = { input: 0, output: 0, currency: "USD", unit: "1M tokens", source: "locale", note: "costo marginale locale" };
     } else if (definition.id === "github-copilot" && norm(model.id) === "auto") {
       pricing = { input: null, output: null, currency: "USD", unit: "1M tokens", source: "Github Copilot", note: "modello scelto da GitHub; consuma crediti del piano" };
-    } else if (KNOWN_PRICES[model.id]) {
-      pricing = { ...KNOWN_PRICES[model.id], currency: "USD", unit: "1M tokens" };
+    } else if (KNOWN_PRICES[priced]) {
+      pricing = { ...KNOWN_PRICES[priced], currency: "USD", unit: "1M tokens" };
     } else {
-      const cm = catalogModel(catalog, definition.id, model.id);
+      const cm = catalogModel(catalog, definition.id, priced);
       if (cm?.cost && Number.isFinite(cm.cost.input) && Number.isFinite(cm.cost.output)) {
         pricing = { input: cm.cost.input, output: cm.cost.output, cacheRead: cm.cost.cache_read ?? null,
           currency: "USD", unit: "1M tokens", source: "Models.dev", sourceUrl: MODELS_DEV_URL };
@@ -184,5 +196,12 @@ export function formatPrice(model) {
 export function formatModelLabel(model, { recommended = false, task = "implementation" } = {}) {
   const cost = estimateTaskCostUsd(model, task);
   const costText = cost == null ? "" : ` · task stimato ${cost.toLocaleString("it-IT", { style: "currency", currency: "USD", maximumFractionDigits: 3 })}`;
-  return `${model.id}${recommended ? " (*)" : ""} — ${formatPrice(model)}${costText}${formatQuality(model, task)}`;
+  return `${model.label ? `${model.label} (${model.id})` : model.id}${recommended ? " (*)" : ""} — ${formatPrice(model)}${costText}${formatQuality(model, task)}`;
+}
+/** For the badge of the chosen model: text, and a colour from red (0) through green to blue (100), dark enough for white text. */
+export function qualityBadge(model, task) {
+  const { basis } = model?.quality || {};
+  if (!basis || basis === "none") return { text: "n/d", color: "#52525b", title: "Qualità non disponibile" };
+  const q = Math.min(100, Math.max(0, Math.round(qualityScore(model, task)))), text = `${basis === "estimated" ? "~" : ""}${q}`;
+  return { text, color: `hsl(${Math.round(q * 2.2)} 80% ${q > 20 && q < 85 ? 27 : 42}%)`, title: `Qualità ${text} su 100${basis === "estimated" ? " (stima)" : ""}` };
 }

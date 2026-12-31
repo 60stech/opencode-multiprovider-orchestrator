@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.34 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.35 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -97,7 +97,7 @@ Il wizard fa tutto lui, domande minime:
 5. cascate per task precompilate, anteprima + diff, conferma;
 6. scrive config + agent-pack con **backup automatico** (rollback: `mpo rollback`), niente edit manuale JSON.
 
-**Attivare MPO:** ogni sessione parte con MPO spento. `/mpo on` lo attiva: da quel momento ogni messaggio passa dall'orchestrazione configurata. `/mpo off` lo spegne e ripristina agente e modello di prima; `/mpo usage` mostra i limiti di ogni account (usati / totale e percentuale) e i token usati da ogni gruppo sul totale, negli ultimi 30 giorni (`/mpo usage 7`: 7 giorni; `/mpo usage session`: questa sessione; `/mpo usage all`: tutto lo storico); `/mpo costs` confronta la spesa di ogni task con i prezzi dei modelli configurati; `/mpo` mostra lo stato. Sotto il prompt vedi gli agenti in esecuzione con modello e durata; nella barra laterale la cronologia della sessione, con il totale per modello.
+**Attivare MPO:** ogni sessione parte con MPO spento. `/mpo on` lo attiva: da quel momento ogni messaggio passa dall'orchestrazione configurata. `/mpo off` lo spegne e ripristina agente e modello di prima; `/mpo usage` mostra i limiti di ogni account (usati / totale e percentuale) e i token usati da ogni gruppo sul totale, negli ultimi 30 giorni; i limiti del piano Claude li dice Claude Code, che deve essere installato e collegato (`/mpo usage 7`: 7 giorni; `/mpo usage session`: questa sessione; `/mpo usage all`: tutto lo storico); `/mpo costs` confronta la spesa di ogni task con i prezzi dei modelli configurati; `/mpo` mostra lo stato. Sotto il prompt vedi gli agenti in esecuzione con modello e durata; nella barra laterale la cronologia della sessione, con il totale per modello.
 
 **Sprechi di token:** `/mpo tips` in OpenCode controlla la sessione aperta e i suoi subagenti. `mpo tips`, scritto nella chat di un client API, analizza quella chat e indica istruzioni troppo lunghe, strumenti mai usati e letture ripetute.
 
@@ -146,7 +146,8 @@ OpenCode ha un solo account attivo per provider: il cambio vale anche per le alt
 
 ```powershell
 mpo api                                # solo da questo PC
-mpo api --host <IP-LAN-di-questo-PC>   # anche da altri PC della rete
+mpo api --host <IP-Tailscale>          # altri PC con Tailscale: cifrato, anche fuori casa
+mpo api --host <IP-LAN-di-questo-PC>   # altri PC della stessa rete, senza Tailscale: non cifrato
 mpo api key                            # nuova chiave: la precedente non vale più
 mpo api stats --days 30                # token per gruppo, composizione, strumenti mai usati
 ```
@@ -247,6 +248,18 @@ Nessun acquisto viene fatto dal plugin. La configurazione reale viene scritta so
 
 ## Claude Agent integrato OpenCode
 Non è un plugin Anthropic da scaricare. Se scegli Claude Agent, wizard CLI/Web verifica `opencode --version` e provider `claude-agent` (`opencode models claude-agent`). Provider assente/OpenCode vecchio → opzioni **Aggiorna OpenCode ora / Comando manuale / Salta**, comando mostrato prima (`opencode upgrade`, o `opencode upgrade --major` da 1.x), esecuzione solo con consenso esplicito. Provider presente ma Claude Code assente → opzioni **Installa prerequisito ora / Manuale / Salta**, comando ufficiale OS mostrato prima, verifica `claude --version`, poi login utente `claude auth login` nel browser e collegamento `opencode auth login claude-agent` o `/connect` → Claude Agent, quindi discovery modelli. Mai password/token chiesti o salvati; rimozione prerequisito solo istruzioni ufficiali Anthropic.
+
+### Più account Claude
+```bash
+mpo claude add            # accede a un altro account: cartella ~/.mpo-claude-01, poi 02…
+mpo claude add lavoro     # nome scelto da te: ~/.mpo-claude-lavoro
+mpo claude login 01       # rifà l'accesso quando scade ("principale" per il primo)
+mpo claude list           # account, piano, scadenza e limiti usati
+mpo claude remove 01      # lo toglie da OpenCode; cartella e accesso restano
+```
+Il login lo fa Claude Code: MPO non vede né copia le credenziali. Puoi scegliere **modelli separati** (in `mpo config --web`, per ogni riga dei gruppi: provider **Claude Agent · 01**, poi il modello) oppure **`--rotate`**: al limite OpenCode passa all'altro account. Usa solo account tuoi o che sei autorizzato a usare, e controlla i termini di Anthropic prima di alternarli.
+
+**Linux e server senza browser:** il comando mostra un link da aprire sul tuo PC; se ricevi un codice, incollalo nel terminale. Eseguilo con lo stesso utente che avvia OpenCode. Se OpenCode non trova Claude Code: `opencode service set env OPENCODE_CLAUDE_PATH "$HOME/.local/bin/claude"`, poi `opencode service restart`.
 
 ## Pubblicazione npm (maintainer)
 

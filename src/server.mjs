@@ -10,6 +10,7 @@ import { readConfig, writeConfigWithBackup } from "./setup.mjs";
 import { configTargets, locateConfig } from "./config-locate.mjs";
 import { ensureAgentPack, retireAgentFiles } from "./agent-pack-install.mjs";
 import { discoverModels, ModelCache } from "./discovery.mjs";
+import { accountsIn, openCodeConfigFile, readOpenCodeConfig } from "./claude-accounts.mjs";
 import { checkConfigModels, listOpenCodeModels, testModel } from "./model-check.mjs";
 import { runOrchestration, mockAgentRunner } from "./orchestrator.mjs";
 import { checkForUpdate } from "./update-check.mjs";
@@ -52,6 +53,8 @@ let mockClaudeInstalled = false; let mockProviderPresent = false;
 return createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://127.0.0.1");
+    if (url.pathname === "/api/ping") return send(res, 200, { ok: true });
+    if (url.pathname === "/api/claude-accounts" && req.method === "GET") return send(res, 200, { accounts: accountsIn(readOpenCodeConfig(openCodeConfigFile())) });
     if (url.pathname === "/api/config" && req.method === "GET") {
       const targets = configTargets(), effective = locateConfig({ directory: process.cwd() });
       const scope = ["global", "project"].includes(url.searchParams.get("scope")) ? url.searchParams.get("scope") : effective?.scope || "global";

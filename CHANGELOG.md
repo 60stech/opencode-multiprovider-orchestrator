@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.35
+- Barra di stato e `usage`: una riga per ogni account collegato, anche se il provider non comunica i limiti.
+- Limiti del piano Claude (sessione di 5 ore e settimana), chiesti a Claude Code con il suo comando `/usage`: nessun modello chiamato, credenziali mai lette.
+- `mpo claude add`: accedi a un altro account Claude e lo aggiunge a OpenCode, in una cartella propria (`~/.mpo-claude-01`, `-02`…), con modelli separati o in rotazione. Anche `mpo claude login` (rinnova un accesso scaduto), `list` e `remove`. Limiti nella barra per ogni account; in `mpo config --web` ogni riga sceglie account e modello.
+- Claude Agent: i nomi brevi (`opus`, `sonnet`…) mostrano la versione, per esempio Claude Opus 5.6, e ricevono il suo prezzo e punteggio: prima non venivano mai suggeriti.
+- `mpo config --web`: un avviso dice quando il comando è stato chiuso e la pagina è scollegata.
+- `mpo config --web`: ogni provider si apre e si chiude; all'avvio sono chiusi e mostrano solo il titolo.
+- `mpo config --web`: accanto al modello scelto una card mostra la sua qualità su 100, dal rosso (0) al blu (100).
+- Guida: avvio di `mpo api` per altri PC, con e senza Tailscale.
+- Windows: Claude Code installato con npm non risulta più mancante in `mpo config --web`.
+
 ## 0.1.34
 - `/mpo usage` in OpenCode e `mpo usage` nei client API ora mostrano le stesse cose: per ogni account usati / totale e percentuale, e per ogni gruppo i token sul totale. Il periodo è di 30 giorni; in OpenCode la sola sessione è `/mpo usage session`.
 - `/mpo tips` in OpenCode: token sprecati nella sessione aperta e nei suoi subagenti (peso fisso, letture ripetute, risultati lunghi, cache).

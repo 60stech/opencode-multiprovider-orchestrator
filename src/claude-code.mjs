@@ -4,6 +4,7 @@
 // Never asks for/stores passwords or tokens. Login is done by the user in the browser
 // via `claude auth login`. Logs contain command/version/status only, never credentials.
 import { execFile, spawn } from "node:child_process";
+import { claudeCommand } from "./claude-accounts.mjs";
 import { promisify } from "node:util";
 const execFileP = promisify(execFile);
 import { opencodeCommand, opencodeExec } from "./opencode-command.mjs";
@@ -44,7 +45,7 @@ export function uninstallInstructions(platform = process.platform) {
 }
 
 async function defaultRunner(file, args, opts = {}) {
-  const c = file === "opencode.cmd" ? opencodeExec(args) : { file, args }; const { stdout, stderr } = await execFileP(c.file, c.args, { timeout: opts.timeout || 30000, windowsHide: true });
+  const c = file === "opencode.cmd" ? opencodeExec(args) : file === "claude" ? claudeCommand(args) : { file, args }; const { stdout, stderr } = await execFileP(c.file, c.args, { ...c.options, timeout: opts.timeout || 30000, windowsHide: true });
   return { ok: true, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim() };
 }
 function shellRunner(file, args, { onLine } = {}) {
