@@ -9,6 +9,7 @@ import { loadBenchmarks } from "./pricing.mjs";
 import { createFallback, readFallbacks } from "./fallback.mjs";
 import { createGatewayBridge } from "./gateway-bridge.mjs";
 import { runMpoCommand } from "./mpo-command.mjs";
+import { claudeUsage } from "./claude-usage.mjs";
 import { createUsageReader, DEFAULT_THRESHOLDS, UsageRpc } from "./usage.mjs";
 
 const log = (message, error) => console.error(`[MultiProvider Orchestrator] ${message}${error ? `: ${error?.message || error}` : ""}`);
@@ -110,7 +111,7 @@ export default Plugin.define({
     let bridge = null;
     try { bridge = await createGatewayBridge(ctx); } catch (e) { log("API OpenAI-compatibile non disponibile", e); }
     try {
-      const readUsage = usage.reader = createUsageReader({ integration: ctx.integration });
+      const readUsage = usage.reader = createUsageReader({ integration: ctx.integration, local: { "claude-agent": claudeUsage } });
       const noBridge = async () => { throw new Error("API OpenAI-compatibile non disponibile in questa versione di OpenCode"); };
       rpc = await ctx.rpc.register(UsageRpc, {
         gatewayPrepare: bridge?.gatewayPrepare ?? noBridge, gatewayRelease: bridge?.gatewayRelease ?? noBridge,

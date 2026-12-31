@@ -104,7 +104,7 @@ Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7
 | Analisi | 1,27M / 2,83M | 44,9% | 0,0770 $ |
 | Sviluppo | 198,4K / 2,83M | 7,0% | 0,0047 $ |
 
-La prima tabella dice quanto manca al limite del provider. La seconda dice chi consuma: conviene ottimizzare il gruppo con la percentuale più alta. `n/d` indica che il provider non comunica un limite.
+La prima tabella dice quanto manca al limite del provider. La seconda dice chi consuma: conviene ottimizzare il gruppo con la percentuale più alta. `n/d` indica che il provider non comunica un limite. Per Claude Agent i valori li dà Claude Code, senza chiamare modelli.
 
 ### Quali fallback conviene usare: `mpo models`
 

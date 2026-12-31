@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { definitionById } from "./core.mjs";
 import { switchToAccount } from "./accounts.mjs";
 import { opencodeExec } from "./opencode-command.mjs";
-import { addQuality, enrichModels, loadBenchmarks, loadPricingCatalog } from "./pricing.mjs";
+import { addQuality, claudeNames, enrichModels, loadBenchmarks, loadPricingCatalog } from "./pricing.mjs";
 import { detectOpenCodeConnectedProviders } from "./credentials.mjs";
 const execFileP = promisify(execFile);
 const BENCHMARK_FILE = join(homedir(), ".cache", "opencode-multiprovider-orchestrator", "benchmarks.json");
@@ -27,6 +27,14 @@ export function parseOpenCodeModels(stdout, providerId) {
     .filter(line => !providerId || line.startsWith(providerId + "/"))
     .map(line => { const id = providerId ? line.slice(providerId.length + 1) : line.split("/").slice(1).join("/"); return { id, name: id, source: "opencode-cli" }; })
     .filter(m => m.id);
+}
+/** Without the names the list still works, with OpenCode's short ids. */
+async function nameClaude(models) {
+  try {
+    const cmd = opencodeExec(["api", "GET", "/api/model"]), { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true, maxBuffer: 5e7 });
+    const names = claudeNames(JSON.parse(stdout.slice(stdout.indexOf("{"))).data);
+    return models.map((m) => ({ ...m, ...names.get(m.id) }));
+  } catch { return models; }
 }
 export function parseOpenAICompatibleModels(json) {
   const arr = json?.data || json?.models || [];
@@ -80,6 +88,7 @@ export async function discoverModels(instance, opts = {}) {
       if (instance.accountLabel) await switchToAccount(instance);
       const cmd = opencodeExec(["models"]); const { stdout } = await execFileP(cmd.file, cmd.args, { timeout: 20000, windowsHide: true });
       models = parseOpenCodeModels(stdout, def.opencodeProviderId); source = "opencode models";
+      if (def.id === "claude-agent") models = await nameClaude(models);
     } catch (e) {
       throw Object.assign(new Error(`OpenCode CLI discovery failed (${e.code || e.message}). Install OpenCode, /connect ${def.label}, then retry. No silent mock substitution.`), { status: e.code === "ENOENT" ? 503 : 502 });
     }
@@ -107,7 +116,7 @@ export async function discoverModels(instance, opts = {}) {
   }
   const offline = opts.mock || opts.pricing === false;
   const [catalog, benchmarks] = offline ? [null, null] : await Promise.all([loadPricingCatalog({ fetchImpl: opts.pricingFetch }), loadBenchmarks({ fetchImpl: opts.pricingFetch, store: opts.pricingFetch ? null : benchmarkStore })]);
-  models = addQuality(enrichModels(def, models, catalog), benchmarks).sort((a,b)=>a.id.localeCompare(b.id));
+  models = addQuality(enrichModels(def, models, catalog), benchmarks).sort((a,b)=>(a.label||a.id).localeCompare(b.label||b.id));
   const result = { ok: true, providerInstanceId: instance.instanceId, definitionId: def.id, source, models, pricingSource: catalog ? "Models.dev + prezzi noti provider" : "prezzi noti provider / n/d", benchmarksReadAt: benchmarks?.readAt ?? null };
   return opts.cache ? opts.cache.set(cacheKey, result) : { ...result, fetchedAt: Date.now(), fetchedAtIso: new Date().toISOString() };
 }

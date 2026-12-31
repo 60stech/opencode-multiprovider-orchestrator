@@ -1,7 +1,7 @@
 // Once a day: is there a better or cheaper model than the first one of each group?
 // It only warns. The configuration changes when the user saves it, never from here.
 import { TASK_GROUPS, cascadeFor, isCustomTask, isSessionModel, modelRefFor, taskLabel } from "./core.mjs";
-import { addQuality, estimateTaskCostUsd, rankModels } from "./pricing.mjs";
+import { addQuality, claudeNames, estimateTaskCostUsd, rankModels } from "./pricing.mjs";
 
 const DAY = 86400e3;
 const name = (ref) => `${ref.providerID}/${ref.id}`;
@@ -10,9 +10,10 @@ const primaries = (config) => TASK_GROUPS.flatMap((g) => g.tasks).filter((t) => 
 
 /** OpenCode's own model list, in the shape the ranking uses. */
 export function fromOpenCode(models, benchmarks) {
+  const claude = claudeNames(models);
   return addQuality(models.map((m) => {
     const price = m.cost?.find((c) => !c.tier);
-    return { id: m.id, providerID: m.providerID, usable: m.enabled !== false && m.status !== "deprecated" && m.capabilities?.tools !== false && !m.id.startsWith("~"),
+    return { id: m.id, ...(m.providerID === "claude-agent" && claude.has(m.id) ? { realId: claude.get(m.id).realId } : {}), providerID: m.providerID, usable: m.enabled !== false && m.status !== "deprecated" && m.capabilities?.tools !== false && !m.id.startsWith("~"),
       pricing: price ? { input: price.input, output: price.output } : null };
   }), benchmarks);
 }

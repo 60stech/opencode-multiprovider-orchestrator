@@ -58,11 +58,20 @@ const SOURCES = [
   { id: "github-copilot", label: "GitHub Copilot", url: "https://api.github.com/copilot_internal/user", token: (c) => c.refresh, parse: parseCopilot },
 ];
 
-/** integration: OpenCode's `ctx.integration`. One entry per connected account. Results are cached; `force` still waits 30s between requests. */
-export function createUsageReader({ integration, fetchImpl = fetch, now = Date.now }) {
+/** local: { [provider]: async () => [{ account, meters }] }, for limits read from a program on this computer. integration: OpenCode's `ctx.integration`. One entry per connected account. Results are cached; `force` still waits 30s between requests. */
+export function createUsageReader({ integration, fetchImpl = fetch, now = Date.now, local = {} }) {
   let cached = null, pending = null, accounts = "";
-  const connected = () => Promise.all(SOURCES.map(async (s) => ((await integration.get({ integrationID: s.id })).data?.connections || []).map((c) => `${s.id}/${c.id ?? c.name}/${c.label ?? ""}`)))
-    .then((l) => l.flat().join("\n")).catch(() => accounts);
+  const key = (id, connections) => (connections || []).map((c) => `${id}/${c.id ?? c.name}/${c.label ?? ""}`);
+  const connected = () => Promise.all([others(), ...SOURCES.map(async (s) => key(s.id, (await integration.get({ integrationID: s.id })).data?.connections))])
+    .then(([rest, ...l]) => [...l.flat(), ...rest.flatMap((i) => key(i.id, i.connections))].join("\n")).catch(() => accounts);
+  // Accounts of providers whose limits MPO cannot read: they get a row anyway. OpenCode's own is read by the callers.
+  const others = async () => (integration.list ? (await integration.list()).data || [] : []).filter((i) => i.id !== "opencode" && !SOURCES.some((s) => s.id === i.id))
+    .map((i) => ({ ...i, connections: (i.connections || []).filter((c) => c.type === "credential") })).filter((i) => i.connections.length);
+  const readOthers = async () => (await Promise.all((await others()).map(async (i) => {
+    const own = await local[i.id]?.().catch(() => null), label = i.name || i.id, note = i.id === "claude-agent" ? "limiti visibili con /usage in Claude Code" : "limiti non leggibili da MPO";
+    return (own || i.connections.map((c) => ({ account: i.connections.length > 1 ? c.label || "" : "", meters: [] })))
+      .map(({ account, meters }) => ({ id: i.id, label: account ? `${label} (${account})` : label, account, meters, note: meters.length ? "" : note }));
+  }))).flat();
   const readAll = async (source) => {
     const connections = (await integration.get({ integrationID: source.id })).data?.connections || [];
     return Promise.all(connections.map((c) => read(source, c, connections.length > 1 ? c.label || c.name : "")));
@@ -91,7 +100,7 @@ export function createUsageReader({ integration, fetchImpl = fetch, now = Date.n
     if (current !== accounts) { accounts = current; cached = pending = null; }
     if (cached && now() - cached.fetchedAt < (force ? FORCED_TTL_MS : TTL_MS)) return cached;
     if (pending) return pending;
-    const run = Promise.all([readAccounts().catch(() => ({})), ...SOURCES.map((s) => readAll(s).catch(() => []))]).then(([names, ...list]) => {
+    const run = Promise.all([readAccounts().catch(() => ({})), ...SOURCES.map((s) => readAll(s).catch(() => [])), readOthers().catch(() => [])]).then(([names, ...list]) => {
       const result = { fetchedAt: now(), providers: list.flat(), accounts: names };
       if (pending === run) cached = result;
       return result;

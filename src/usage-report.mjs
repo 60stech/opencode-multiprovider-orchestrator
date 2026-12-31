@@ -12,8 +12,8 @@ export function limitRows(providers = [], now = Date.now()) {
   return providers.flatMap((p) => {
     const name = `${p.label}${p.account && !p.label.includes(p.account) ? ` (${p.account})` : ""}`;
     if (!p.meters?.length) return [{ name, label: "", used: p.error || p.note || "limite non comunicato", percent: null, reset: "", meter: null }];
-    return p.meters.map((m) => ({ name, label: m.label, percent: m.limit > 0 ? m.percent : null, reset: formatReset(m.resetsAt, now).replace("si azzera ", ""), meter: m,
-      used: m.used === null ? "n/d" : m.limit > 0 ? `${amount(m.used, m.unit)} / ${total(m)}` : `${amount(m.used, m.unit)} (${m.note || "senza limite"})` }));
+    return p.meters.map((m) => ({ name, label: m.label, percent: m.percent, reset: formatReset(m.resetsAt, now).replace("si azzera ", ""), meter: m,
+      used: m.used === null ? m.percent === null ? "n/d" : `${amount(m.percent)} / 100%` : m.limit > 0 ? `${amount(m.used, m.unit)} / ${total(m)}` : `${amount(m.used, m.unit)} (${m.note || "senza limite"})` }));
   });
 }
 
