@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.33
+- API: `mpo costs` e `mpo usage` rispondono anche dagli altri PC collegati con la chiave.
+- API: i comandi nella chat sono riconosciuti anche tra virgolette o apici e quando il client aggiunge messaggi di contesto; se uno non viene riconosciuto, il terminale lo segnala.
+
 ## 0.1.32
 - API: autocompletamento mentre scrivi con `mpo/autocomplete`, per Continue e programmi simili (`/v1/fim/completions` e `/v1/completions`). Nuovo gruppo facoltativo **Autocompletamento** con la propria catena; il pulsante dei suggerimenti propone solo modelli di cui è stata misurata la velocità.
 - API: una richiesta annullata mentre OpenCode la preparava ora viene fermata.

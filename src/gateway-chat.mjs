@@ -1,5 +1,5 @@
 // `mpo stats|costs|usage` written in the chat of any client: MPO answers by itself, no model is called.
-import { typedText } from "./gateway-route.mjs";
+import { writtenTexts } from "./gateway-route.mjs";
 import { formatStats, readStats, sumStats } from "./gateway-stats.mjs";
 import { allSessionIDs, formatTokens, readMessages, tokensByTask } from "./token-stats.mjs";
 import { formatUsage } from "./usage.mjs";
@@ -9,11 +9,30 @@ const GROUPS = { orchestration: "Coordinamento", research: "Analisi", implementa
 const COMMAND = new RegExp(`^/?mpo (${Object.keys(NAMES).join("|")})(?: (\\d{1,2}))?[.!?]?$`, "i");
 export const HELP = "Comandi MPO, senza chiamare modelli:\n\n- `mpo stats`: token inviati dai client, composizione e strumenti mai usati\n- `mpo costs`: costi per gruppo e per modello\n- `mpo usage`: crediti rimasti per account\n\n`stats` e `costs` coprono 30 giorni; per cambiarli aggiungi il numero, per esempio `mpo costs 7`.";
 
-/** The command in the user's last message, or null: only when it is the whole message. */
+const QUOTES = /["'`*“”‘’«»]/g;
+/** What the user just sent. Clients may add their own messages after it, as context or instructions. */
+function lastTexts(messages, textOf) {
+  const texts = [];
+  for (const m of [...messages].reverse()) {
+    if (m.role === "user") texts.push(...writtenTexts(textOf(m.content)));
+    else if (m.role !== "system" && m.role !== "developer") break;
+  }
+  return texts;
+}
+/** The command in the user's last message, or null: only when it is the whole message, quoted or not. */
 export function chatCommand(messages, textOf) {
-  const last = messages.at(-1); if (last?.role !== "user") return null;
-  const m = COMMAND.exec(typedText(textOf(last.content)).text);
-  return m ? { name: NAMES[m[1].toLowerCase()], days: Math.min(90, Math.max(1, Number(m[2] || 30))) } : null;
+  for (const text of lastTexts(messages, textOf)) {
+    const m = COMMAND.exec(text.replace(QUOTES, "").trim());
+    if (m) return { name: NAMES[m[1].toLowerCase()], days: Math.min(90, Math.max(1, Number(m[2] || 30))) };
+  }
+  return null;
+}
+/** For the log, when a command is written but not recognised: how the message is made, never its text. */
+export function missedCommand(messages, textOf) {
+  const tail = messages.slice(messages.findLastIndex((m) => m.role === "assistant" || m.role === "tool") + 1), known = /\bmpo (?:stats|costs?|usage|costi|crediti)\b/i;
+  if (!lastTexts(messages, textOf).some((t) => known.test(t)) && !tail.some((m) => m.role === "user" && textOf(m.content).length < 400 && known.test(textOf(m.content)))) return null;
+  const shape = tail.map((m) => { const t = textOf(m.content); return `${m.role} ${t.length} caratteri${[...new Set([...t.matchAll(/<([A-Za-z][\w-]*)\b/g)].map((x) => x[1]))].slice(0, 12).map((n) => ` <${n}>`).join("")}`; });
+  return `comando MPO non riconosciuto, struttura del messaggio: ${shape.join(" | ")}`;
 }
 
 export const usd = (n) => n > 0 && n < 0.0001 ? "< 0,0001 $" : `${n.toFixed(n < 1 ? 4 : 2).replace(".", ",")} $`;
@@ -43,11 +62,10 @@ export function usageReport({ providers = [] }, now = Date.now()) {
   return `**Crediti e limiti**\n\n${providers.map((p) => `- **${p.label}${p.account && !p.label.includes(p.account) ? ` (${p.account})` : ""}**: ${p.meters?.length ? p.meters.map((m) => formatUsage(m, now)).join(" · ") : p.error || p.note || "nessun limite comunicato"}`).join("\n")}`;
 }
 
-/** source: { client, usage } of the live OpenCode. local: the request comes from this computer. */
-export async function answerCommand({ name, days }, { source, local, stats = readStats, now = Date.now() }) {
+/** source: { client, usage } of the live OpenCode. Whoever has the API key sees costs and credits, from any computer. */
+export async function answerCommand({ name, days }, { source, stats = readStats, now = Date.now() }) {
   if (name === "help") return HELP;
   if (name === "stats") return "```text\n" + formatStats(sumStats(stats(), days, now), days).join("\n") + "\n```";
-  if (!local) return "Costi e crediti si vedono solo dal PC su cui gira MPO. Da qui puoi usare `mpo stats`.";
   const { client, usage } = await source();
   if (name === "usage") return usageReport(await usage(), now);
   const from = now - days * 86_400_000, api = new Set();

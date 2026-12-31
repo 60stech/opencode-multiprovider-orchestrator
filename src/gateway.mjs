@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { answerCommand, chatCommand } from "./gateway-chat.mjs";
+import { answerCommand, chatCommand, missedCommand } from "./gateway-chat.mjs";
 import { cleanCompletion, COMPLETION_MODEL, completionMessages, parseCompletion } from "./gateway-complete.mjs";
 import { describe, heaviest, measure } from "./gateway-size.mjs";
 import { routeMessages } from "./gateway-route.mjs";
@@ -255,8 +255,7 @@ export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcur
 
   async function chat(req, res) {
     const request = parseRequest(await readBody(req), { local: isLoopback(req.socket.remoteAddress) }), started = Date.now(), command = chatCommand(request.messages, textOf);
-    // This computer also reaches itself through its network address.
-    const here = isLoopback(req.socket.remoteAddress) || req.socket.remoteAddress === req.socket.localAddress;
+    const missed = !command && missedCommand(request.messages, textOf); if (missed) log(missed);
     if (active >= maxConcurrent) throw new ApiError(429, "Troppe richieste contemporanee", "too_many_requests");
     const id = `chatcmpl-${randomUUID()}`, created = Math.floor(started / 1000), ac = new AbortController();
     const base = { id, created, model: request.model }, label = request.target === request.model ? request.model : `${request.model} → ${request.target}`;
@@ -265,7 +264,7 @@ export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcur
     const message = { role: "assistant", content: null }, called = [];
     let ping, open = false;
     const ownAnswer = async (_request, { emit }) => {
-      emit({ text: await answerCommand(command, { source: engine.source, local: here }) });
+      emit({ text: await answerCommand(command, { source: engine.source }) });
       return { finish: "stop", usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } };
     };
     // Headers wait for the first output, so that a failure can still have its own HTTP status.
