@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.30 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.31 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -132,7 +132,7 @@ Collega gli account in OpenCode con `/connect`: in `mpo config --web` compaiono 
 - **Account automatico** (predefinito): nei task il provider è una voce sola. MPO usa l'account attivo; se fallisce (crediti finiti, troppe richieste, accesso), la stessa richiesta prosegue con gli altri account e solo dopo con la riga successiva. Gli account con i crediti già esauriti vengono provati per ultimi.
 - **Senza automatico**: nei task il menu elenca i singoli account e ogni riga indica il suo. Togliendo la spunta, le righe prendono l'account attivo; rimettendola, le righe con lo stesso modello tornano una sola.
 
-**Rischio di sospensione.** Molti provider vietano di usare più account per superare i limiti e possono sospenderli tutti; GitHub, per esempio, consente un solo account gratuito a persona. Per questo la funzione è spenta finché non confermi l'avviso al salvataggio. Usala solo se le condizioni dei tuoi piani lo permettono, per esempio con un account personale e uno di lavoro.
+**Rischio di sospensione.** Molti provider vietano di usare più account per superare i limiti e possono sospenderli tutti; GitHub, per esempio, consente un solo account gratuito a persona. Per questo la funzione è spenta finché non confermi l'avviso al salvataggio, e il rischio resta scritto nella sezione del provider. **Non passare ad altri account** ritira il consenso per tutti i provider, dopo il salvataggio: MPO usa solo l'account attivo. Usala solo se le condizioni dei tuoi piani lo permettono, per esempio con un account personale e uno di lavoro.
 
 OpenCode ha un solo account attivo per provider: il cambio vale anche per le altre sessioni aperte.
 

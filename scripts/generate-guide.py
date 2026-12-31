@@ -256,7 +256,7 @@ p.bullets([
 "Nei task scegli il provider una volta sola.",
 "MPO usa prima l'account attivo e, se si ferma, passa all'altro.",
 "Se togli la spunta, scegli tu l'account in ogni riga."])
-p.p("Il passaggio da un account all'altro parte solo dopo la tua conferma, che la pagina chiede al salvataggio.")
+p.p("Il passaggio da un account all'altro parte solo dopo la tua conferma, che la pagina chiede al salvataggio. Per ritirarla premi Non passare ad altri account e salva.")
 p.callout("Leggi le condizioni del provider", "Alcuni provider vietano di usare più account per superare i limiti: rischi la sospensione degli account. La scelta e la responsabilità sono tue.")
 p.h("Nella barra di stato")
 p.p("Una riga per account. Se ne colleghi, rinomini o togli uno, le righe si aggiornano da sole.")
@@ -270,7 +270,7 @@ p.code(["mpo api                     # VS Code sullo stesso PC","mpo api --host 
 p.bullets([
 "Al primo avvio compare la chiave API: copiala, non viene più mostrata. Nuova chiave: mpo api key.",
 "Lascia aperto il terminale: se OpenCode si chiude, l'API lo riavvia.",
-"Serve una versione successiva alla 0.1.30."])
+"Serve MPO 0.1.31 o successivo."])
 p.h("2. Scegli il modello")
 p.bullets([
 "mpo/auto: consigliato, MPO sceglie il gruppo a ogni richiesta.",

@@ -189,8 +189,15 @@ function usageHtml(p){
 function accountsOf(definitionId){ const id=definitions.find(d=>d.id===definitionId)?.opencodeProviderId; return (usage?.accounts?.[id]||[]); }
 function accountField(p,i){
   const list=accountsOf(p.definitionId); if(list.length<2&&p.accountAuto!==false) return "";
-  const auto=p.accountAuto!==false;
-  return `<label><input type="checkbox" data-auto="${i}" ${auto?"checked":""} style="width:auto"> Account automatico (${list.length} collegati)</label><div class="small">${auto?"Nei task questo provider è una voce sola: MPO usa l'account attivo e, se fallisce, passa agli altri.":"Nei task scegli tu l'account di ogni riga."}<br>${list.map((a,n)=>esc(a)+(n?"":" <b>● in uso</b>")).join(" · ")}</div>`;
+  const auto=p.accountAuto!==false, only=state.policy?.accountFallback===false;
+  return `<label><input type="checkbox" data-auto="${i}" ${auto?"checked":""} style="width:auto"> Account automatico (${list.length} collegati)</label><div class="small">${auto?"Nei task questo provider è una voce sola: MPO usa "+(only?"solo l'account attivo.":"l'account attivo e, se fallisce, passa agli altri."):"Nei task scegli tu l'account di ogni riga."}<br>${list.map((a,n)=>esc(a)+(n?"":" <b>● in uso</b>")).join(" · ")}</div>${accountRisk(p)}`;
+}
+// Shown for as long as MPO may go from one account to another, not only when consent is asked.
+function accountRisk(p){
+  const id=definitions.find(d=>d.id===p.definitionId)?.opencodeProviderId;
+  if(!lib.accountFallbacks(state,usage?.accounts).some(a=>a.provider===id)) return "";
+  if(state.policy?.accountFallback===false) return `<div class="small" style="margin-top:6px">Passaggio tra account spento per tutti i provider: quando l'account attivo si ferma, MPO va al modello successivo.${p.accountAuto===false?" Anche le righe con un altro account usano quello attivo.":""} <button class="sec" data-allow-accounts>Consenti il passaggio</button></div>`;
+  return `<div class="small" role="note" style="margin-top:6px;border-left:4px solid #facc15;padding:4px 10px;opacity:1">⚠ Più account: alcuni provider vietano di usarli per superare i limiti e possono sospenderli. Verifica le condizioni dei tuoi piani.${state.policy?.accountFallback===true?"":" Al salvataggio ti verrà chiesta conferma."}<br><button class="sec" data-deny-accounts style="margin-top:6px" title="Vale per tutti i provider, dopo il salvataggio">Non passare ad altri account</button></div>`;
 }
 // Entries of a row's provider menu: one per provider, or one per account when the choice is not automatic.
 const rowValue=(id,account)=>id+(account?"\t"+account:"");
@@ -205,12 +212,12 @@ function providerOptions(e){
 async function confirmAccounts(){
   const several=lib.accountFallbacks(currentConfig(),usage?.accounts);
   // Accounts not readable right now say nothing: a consent already given stays.
-  if(!several.length){ if(usage?.accounts&&state.policy.accountFallback!=null){ const {accountFallback,...policy}=state.policy; state={...state,policy}; } return true; }
-  if(state.policy.accountFallback===true) return true;
+  if(!several.length){ if(usage?.accounts&&state.policy.accountFallback===true){ const {accountFallback,...policy}=state.policy; state={...state,policy}; } return true; }
+  if(state.policy.accountFallback!=null) return true; // already allowed, or refused: only the active account is used
   const ok=await showResult({tone:"warn",title:"Più account dello stesso provider: rischio di sospensione",
     text:"Quando un account finisce i crediti, MPO passerà all'altro e ripeterà la richiesta. Molti provider vietano di usare più account per superare i limiti: possono sospenderli tutti. Prosegui solo se le condizioni dei tuoi piani lo permettono; la responsabilità è tua.",
     sections:[{title:"Account coinvolti",items:several.map(s=>s.label+": "+s.accounts.join(", "))},...(several.some(s=>s.provider==="github-copilot")?[{title:"GitHub Copilot",items:["GitHub consente un solo account gratuito a persona: con due account gratuiti il rischio è concreto"]}]:[]),
-      {title:"Come funziona",items:["Il cambio di account vale per tutto OpenCode, anche per le altre sessioni aperte","Se preferisci decidere tu, annulla e togli la spunta Account automatico dal provider"]}],confirmLabel:"Ho capito il rischio, attiva",closeLabel:"Annulla"});
+      {title:"Come funziona",items:["Il cambio di account vale per tutto OpenCode, anche per le altre sessioni aperte","Se preferisci decidere tu, annulla e togli la spunta Account automatico dal provider","Per usare solo l'account attivo, annulla e premi Non passare ad altri account"]}],confirmLabel:"Ho capito il rischio, attiva",closeLabel:"Annulla"});
   if(ok) state={...state,policy:{...state.policy,accountFallback:true}};
   return ok;
 }
@@ -299,6 +306,8 @@ function render(){
   document.querySelectorAll("[data-save-key]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.saveKey; const p=state.providers[i]; const def=definitions.find(x=>x.id===p.definitionId); const envVar=p.envVar||def?.envVar; const input=document.querySelector(`[data-api-key="${i}"]`); const value=input.value.trim(); if(!value){$("out").textContent="API key vuota: niente salvato.";return;} const r=await fetch("/api/api-key",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({envVar,value})}); const j=await r.json(); input.value=""; $("out").textContent=j.ok?`API key salvata in ${j.storage}. Apri un nuovo terminale per OpenCode.`:"Errore salvataggio API key: "+j.error; if(j.ok){await discover(p);render();}});
   document.querySelectorAll("[data-priority]").forEach(c=>c.onchange=()=>{state=updateProvider(state,+c.dataset.priority,{priority:c.checked});});
   document.querySelectorAll("[data-auto]").forEach(c=>c.onchange=()=>{const p=state.providers[+c.dataset.auto]; state=lib.setAccountAuto(state,p.instanceId,c.checked,accountsOf(p.definitionId)); render(); checkModels();});
+  document.querySelectorAll("[data-deny-accounts]").forEach(b=>b.onclick=()=>{state={...state,policy:{...state.policy,accountFallback:false}};render();});
+  document.querySelectorAll("[data-allow-accounts]").forEach(b=>b.onclick=async()=>{const {accountFallback,...policy}=state.policy; state={...state,policy}; if(!await confirmAccounts()) state={...state,policy:{...state.policy,accountFallback}}; render();});
   document.querySelectorAll("[data-discover]").forEach(b=>b.onclick=async()=>{await discover(state.providers[+b.dataset.discover]);render();});
   document.querySelectorAll("[data-claude-status]").forEach(b=>b.onclick=async()=>{await refreshClaudeStatus();render();});
   document.querySelectorAll("[data-opencode-upgrade]").forEach(b=>b.onclick=upgradeOpenCodeFromWeb);
@@ -323,7 +332,7 @@ function render(){
   document.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{state=moveEntry(state,task,+b.dataset.down,1);render();});
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{state=removeEntry(state,task,+b.dataset.del);render();});
 }
-function currentConfig(){ state.policy={...(state.policy?.accountFallback===true?{accountFallback:true}:{}),...(state.policy?.usageThresholds?{usageThresholds:state.policy.usageThresholds}:{}),modelsPerTask:+$("suggestCount").value,qualityWeight:+$("weight").value,reviewerDifferentFromCoder:$("reviewerDiff").checked}; return exportConfig(state); }
+function currentConfig(){ state.policy={...(typeof state.policy?.accountFallback==="boolean"?{accountFallback:state.policy.accountFallback}:{}),...(state.policy?.usageThresholds?{usageThresholds:state.policy.usageThresholds}:{}),modelsPerTask:+$("suggestCount").value,qualityWeight:+$("weight").value,reviewerDifferentFromCoder:$("reviewerDiff").checked}; return exportConfig(state); }
 $("addProvider").onclick=async()=>{const d=definitions.find(x=>x.id===$("defSelect").value); 
   if(d.opencodeProviderId&&state.providers.some(p=>p.definitionId===d.id)) return void await showResult({tone:"ok",title:d.label+" è già presente",text:"Basta un provider anche con più account: collegali con /connect in OpenCode e compaiono nella sua sezione, dove scegli se usarli in automatico."});
   state=addProvider(state,d);

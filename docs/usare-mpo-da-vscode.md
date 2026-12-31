@@ -1,6 +1,6 @@
 # Usare MPO da VS Code (modalità API)
 
-VS Code usa i modelli scelti da MPO, con i provider già collegati a OpenCode, le cascate e il fallback. I file li legge e li modifica l'editor, **sul PC dove lavori**. Serve una versione di MPO successiva alla 0.1.30.
+VS Code usa i modelli scelti da MPO, con i provider già collegati a OpenCode, le cascate e il fallback. I file li legge e li modifica l'editor, **sul PC dove lavori**. Serve MPO 0.1.31 o successivo.
 
 ## 1. Avvia l'API
 
