@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.32 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.33 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -167,7 +167,7 @@ La cartella da cui lo avvii è quella in cui lavora `mpo/agent` e ne decide la c
 
 **Quanto pesa ogni richiesta.** Sotto ogni risposta il terminale divide i token in ingresso, in modo approssimato: `ingresso ~ istruzioni 6k · strumenti 12k (41) · conversazione 5k`. Quando cambiano gli strumenti elenca i più pesanti: disattiva nell'editor quelli che non usi. `mpo api stats` riassume i giorni passati (al massimo 90) e indica gli strumenti inviati spesso ma mai usati. In `~/.mpo/api-stats.json` restano solo conteggi e nomi degli strumenti: il contenuto non viene mai registrato.
 
-**Costi e consumi dalla chat.** Scrivi `mpo costs`, `mpo usage` o `mpo stats` come unico testo del messaggio: risponde MPO, senza chiamare modelli né consumare crediti. Con un numero cambi i giorni: `mpo costs 7`. Costi e crediti si vedono solo dal PC su cui gira MPO.
+**Costi e consumi dalla chat.** Scrivi `mpo costs`, `mpo usage` o `mpo stats` come unico testo del messaggio: risponde MPO, senza chiamare modelli né consumare crediti. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti.
 
 **Cline, Continue e simili:** provider "OpenAI Compatible", URL `http://<IP>:4318/v1`, chiave MPO, modello `mpo/auto`.
 

@@ -85,7 +85,7 @@ Scrivi nella chat solo il comando, senza altro testo e senza `/`:
 | `mpo stats` | token inviati, composizione, strumenti mai usati |
 | `mpo help` | elenco dei comandi |
 
-Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7`. Costi e crediti si vedono solo dal PC su cui gira MPO. I costi sono a prezzo di listino: con un abbonamento indicano il valore, non un addebito.
+Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti di tutti i lavori fatti con MPO. I costi sono a prezzo di listino: con un abbonamento indicano il valore, non un addebito.
 
 ### Consumare meno token
 

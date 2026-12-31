@@ -299,7 +299,7 @@ p.code(["Spiegami questa cartella       → mpo/research","Crea ciao.txt con scr
 p.p("La scelta compare nel terminale dell'API.")
 p.h("Costi e crediti dalla chat")
 p.code(["mpo costs   # costi per gruppo e modello","mpo usage   # crediti rimasti per account","mpo stats   # token inviati e strumenti mai usati"])
-p.p("Scrivi solo il comando: risponde MPO, senza chiamare modelli. mpo costs 7 mostra gli ultimi 7 giorni.")
+p.p("Scrivi solo il comando: risponde MPO, senza chiamare modelli, anche da un altro PC. mpo costs 7 mostra gli ultimi 7 giorni.")
 p.h("Se qualcosa non va")
 p.bullets([
 "Percorso non disponibile: in Cline l'indirizzo finisce con /v1, in Copilot con /v1/chat/completions.",

@@ -6,9 +6,17 @@ const TYPED = /<(userRequest|user_query|user_input|user_message|task|feedback)\b
 const TOOL_RESULT = /^\s*\[[\w-]+(?: for [^\n]*)?\] Result:/;
 
 /** What the user typed in a message, without the editor's context, quoted code and tool results. */
-export function typedText(text) {
+function plainText(text) {
   const typed = [...text.matchAll(TYPED)].at(-1);
-  const plain = typed ? typed[3] : TOOL_RESULT.test(text) ? "" : text.replace(/<([\w-]+)\b[^>]*>[\s\S]*?<\/\1>/g, " ");
+  return { typed, plain: typed ? typed[3] : TOOL_RESULT.test(text) ? "" : text.replace(/<([\w-]+)\b[^>]*>[\s\S]*?<\/\1>/g, " ") };
+}
+/** What the user may have written, code and quotes included: each block a client marks as typed, or all the text outside its blocks. */
+export function writtenTexts(text) {
+  const blocks = [...text.matchAll(TYPED)].map((m) => m[3].replace(/<([\w-]+)\b[^>]*>[\s\S]*?<\/\1>/g, " "));
+  return (blocks.length ? blocks.reverse() : [plainText(text).plain]).map((t) => t.replace(/\s+/g, " ").trim());
+}
+export function typedText(text) {
+  const { typed, plain } = plainText(text);
   return { text: plain.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000), plan: /mode="plan"/.test(typed?.[2] || "") };
 }
 
