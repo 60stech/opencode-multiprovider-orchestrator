@@ -132,13 +132,14 @@ return createServer(async (req, res) => {
         } catch (e) { notes.push(`${name}: escluso, modelli non leggibili (${e.message})`); }
       }
       const s = suggestTasks({ providers, tasks, count, weight, reviewerDifferentFromCoder: config.policy?.reviewerDifferentFromCoder !== false, coderProvider: config.tasks?.implementation?.[0]?.providerInstanceId });
+      if (tasks.includes("autocomplete")) notes.push("Autocompletamento: proposti solo i modelli di cui è stata misurata la velocità, perché mentre scrivi conta rispondere entro circa un secondo");
       if (s.leftOut.length) notes.push(`Hai più provider (${providers.length}) che modelli richiesti (${count}): in alcune catene resta fuori ${s.leftOut.join(", ")}. Per usarli tutti indica almeno ${providers.length}`);
       const chosen = Object.values(s.tasks).flat().map(e => providers.find(p => p.instanceId === e.providerInstanceId).models.find(m => m.id === e.modelId));
       if (chosen.some(m => !m.quality) && !mock) notes.push("Punteggi di qualità non raggiungibili ora: ordine stimato dal nome dei modelli");
       else if (chosen.some(m => m.quality?.basis === "none")) notes.push("Dove leggi \"qualità n/d\" non esiste un punteggio pubblicato: quei modelli valgono come uno di fascia bassa");
       if (chosen.some(m => m.quality?.basis === "estimated")) notes.push("Con ~ la qualità è stimata dai voti di Design Arena, perché manca l'indice Artificial Analysis");
       const least = Math.min(...Object.values(s.tasks).map(t => t.length));
-      if (least < count) notes.push(`Disponibili solo ${least} modelli adatti invece di ${count}`);
+      if (least < count && !tasks.includes("autocomplete")) notes.push(`Disponibili solo ${least} modelli adatti invece di ${count}`);
       return send(res, 200, { ok: Object.keys(s.tasks).length > 0, tasks: s.tasks, notes });
     }
     if (url.pathname === "/api/check-models" && req.method === "POST") { const { config, mock } = await body(req); return send(res, 200, { ok: true, ...await checkModels(config, { mock: !!mock }) }); }

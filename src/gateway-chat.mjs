@@ -19,7 +19,7 @@ export function chatCommand(messages, textOf) {
 export const usd = (n) => n > 0 && n < 0.0001 ? "< 0,0001 $" : `${n.toFixed(n < 1 ? 4 : 2).replace(".", ",")} $`;
 const table = (head, rows) => [`| ${head.join(" | ")} |`, `|${head.map((_, i) => i ? "---:" : "---").join("|")}|`, ...rows.map((r) => `| ${r.map((c) => String(c).replaceAll("|", "\\|")).join(" | ")} |`)].join("\n");
 
-export function costReport(messages, apiIDs, days) {
+export function costReport(messages, apiIDs, days, completion = null) {
   const own = tokensByTask(messages), models = new Map();
   if (!own.rows.length) return `Nessuna risposta registrata da OpenCode negli ultimi ${days} giorni.`;
   let api = 0;
@@ -34,6 +34,7 @@ export function costReport(messages, apiIDs, days) {
   return [`**Costi MPO, ultimi ${days} giorni: ${usd(own.total.costUsd)}** (di cui ${usd(api)} dalle richieste API, come quelle di VS Code)`,
     table(["Gruppo", "Risposte", "Token", "Costo"], own.rows.map((r) => [GROUPS[r.task] || r.task, r.replies, formatTokens(r.tokens), usd(r.costUsd)])),
     table(["Modello", "Risposte", "Token", "Costo"], list.slice(0, 12).map((m) => [m.name, m.replies, formatTokens(m.tokens), usd(m.cost)])),
+    ...(completion ? [`**Autocompletamento, a parte: ${usd(completion.cost || 0)}** per ${completion.requests} suggerimenti. Quelli annullati mentre scrivevi non sono contati.`] : []),
     "Valori calcolati da OpenCode con i prezzi di listino, per tutte le cartelle. Con un abbonamento, come Copilot, indicano il valore e non un addebito: lì contano i crediti (`mpo usage`)."].join("\n\n");
 }
 
@@ -52,5 +53,6 @@ export async function answerCommand({ name, days }, { source, local, stats = rea
   const from = now - days * 86_400_000, api = new Set();
   const ids = await allSessionIDs(client, (s) => { if ((s.title || "").startsWith("API · ")) api.add(s.id); return (s.time?.updated ?? s.time?.created ?? now) >= from; });
   const lists = await readMessages(client, ids, true);
-  return costReport(lists.filter((m) => (m.time?.created ?? now) >= from), api, days);
+  // Suggestions leave no session behind: their cost is in the API totals.
+  return costReport(lists.filter((m) => (m.time?.created ?? now) >= from), api, days, sumStats(stats(), days, now).models["mpo/autocomplete"]);
 }

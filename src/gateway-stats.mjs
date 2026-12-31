@@ -1,5 +1,5 @@
 // Daily totals of the API, for `mpo api stats`: token counts and tool names only, never messages or answers.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { compact, rateOf } from "./gateway-size.mjs";
@@ -17,15 +17,17 @@ export function readStats(file = statsFile()) {
 }
 
 /** Adds one answered request. Read again each time: another `mpo api` may be writing too. */
-export function recordStats({ target, size, usage, called = [] }, { file = statsFile(), now = Date.now() } = {}) {
+export function recordStats({ target, size, usage, called = [], cost = 0 }, { file = statsFile(), now = Date.now() } = {}) {
   const stats = readStats(file), day = stats.days[dayOf(now)] ??= { models: {}, parts: {}, tools: {} }, rate = rateOf(size, usage.prompt_tokens);
-  add(day.models, target, { requests: 1, input: usage.prompt_tokens, cached: usage.prompt_tokens_details?.cached_tokens || 0, output: usage.completion_tokens });
+  add(day.models, target, { requests: 1, input: usage.prompt_tokens, cached: usage.prompt_tokens_details?.cached_tokens || 0, output: usage.completion_tokens, ...(cost ? { cost } : {}) });
   for (const [name, chars] of Object.entries(size.parts)) add(day.parts, name, { tokens: Math.round(chars * rate) });
   for (const t of size.heavy) add(day.tools, t.name, { sent: 1, tokens: Math.round(t.size * rate), called: 0 });
   for (const name of called) if (Object.hasOwn(day.tools, name)) day.tools[name].called += 1;
   for (const d of Object.keys(stats.days).sort().slice(0, -KEEP_DAYS)) delete stats.days[d];
   mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`; writeFileSync(temp, JSON.stringify(stats), { mode: 0o600 }); renameSync(temp, file);
+  const temp = `${file}.${process.pid}.tmp`; writeFileSync(temp, JSON.stringify(stats), { mode: 0o600 });
+  // Windows refuses the exchange while another program (an antivirus, a backup) has the file open.
+  try { renameSync(temp, file); } catch { try { writeFileSync(file, JSON.stringify(stats), { mode: 0o600 }); } finally { rmSync(temp, { force: true }); } }
 }
 
 export function sumStats(stats, days = 30, now = Date.now()) {

@@ -18,7 +18,8 @@ Prodotto: MultiProvider Orchestrator by 60s Tech
 > | Chiave | unica, in `~/.mpo/api.json` solo come impronta SHA-256, non nella configurazione |
 > | Statistiche | `mpo api stats`; dalla chat `mpo costs`, `mpo usage`, `mpo stats`. Solo conteggi e nomi degli strumenti |
 > | Azioni con conferma | rifiutate; `--auto-approve` le consente |
-> | Non ancora presenti | autocomplete/FIM, immagini, `response_format`, `tool_choice` obbligatorio, budget in dollari, limiti al minuto, pannello Web, HTTPS |
+> | Autocompletamento | `mpo/autocomplete` su `/v1/fim/completions` e `/v1/completions`, con un gruppo di modelli facoltativo |
+> | Non ancora presenti | immagini, `response_format`, `tool_choice` obbligatorio, budget in dollari, limiti al minuto, pannello Web, HTTPS |
 >
 > Uso previsto: personale, sui propri dispositivi. Gli abbonamenti (per esempio Copilot o Claude) hanno condizioni proprie: non condividere l'API con altre persone.
 

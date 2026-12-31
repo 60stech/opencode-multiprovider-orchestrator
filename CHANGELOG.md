@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.32
+- API: autocompletamento mentre scrivi con `mpo/autocomplete`, per Continue e programmi simili (`/v1/fim/completions` e `/v1/completions`). Nuovo gruppo facoltativo **Autocompletamento** con la propria catena; il pulsante dei suggerimenti propone solo modelli di cui è stata misurata la velocità.
+- API: una richiesta annullata mentre OpenCode la preparava ora viene fermata.
+- Statistiche API: il salvataggio non fallisce più se in Windows un altro programma ha il file aperto.
+
 ## 0.1.31
 - `mpo api`: espone l'OpenCode in esecuzione come API OpenAI-compatibile, per usare i modelli scelti da MPO da VS Code, da un altro PC o da altri client. `mpo/coding`, `mpo/research` e `mpo/review` lasciano strumenti e file al client; `mpo/agent` fa lavorare gli agenti su questo PC e risponde solo a programmi di questo PC, mai alla rete. Chiave obbligatoria, solo questo PC salvo `--host`. Avvia OpenCode se non è attivo e lo riavvia se si chiude; ogni nuova chat del client ha una propria sessione.
 - Crediti: collegando, togliendo o cambiando un account la barra di stato si aggiorna subito, senza riavviare OpenCode. Con più account dello stesso provider gli avvisi di soglia sono separati.

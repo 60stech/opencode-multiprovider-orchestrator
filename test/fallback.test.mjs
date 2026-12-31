@@ -13,7 +13,7 @@ function setup({ sessions, tasks, policy, defaultModel = "opencode/picked" }) {
   const ctx = {
     session: { get: async ({ sessionID }) => ({ id: sessionID, ...sessions[sessionID] }), switchModel: async ({ sessionID, model }) => { sessions[sessionID].model = model; switched.push(`${sessionID}:${model.providerID}/${model.id}`); } },
     storage: { get: async (k) => store.get(k), set: async (k, v) => { store.set(k, v); }, remove: async (k) => { store.delete(k); } },
-    model: { default: async () => ({ data: ref(defaultModel) }) },
+    model: { default: async () => ({ data: ref(defaultModel) }), list: async () => ({ data: [{ ...ref("openrouter/quick"), variants: [{ id: "high" }, { id: "none" }] }] }) },
   };
   const config = { version: 1, policy, tasks, providers: [{ instanceId: "oc", definitionId: "opencode" }, { instanceId: "gh", definitionId: "github-copilot" }, { instanceId: "or", definitionId: "openrouter" }] };
   const fallback = createFallback({ ctx, config, definitions: buildAgentDefinitions(config), now: () => clock.now });
@@ -143,4 +143,12 @@ test("automatic on: rows collapse; off: rows take the active account; older copi
   const joined = mergeAccounts(old); assert.deepEqual(joined.providers.map((p) => [p.instanceId, p.accountAuto ?? true]), [["a", true], ["or", true]]); assert.deepEqual(names(joined), [["a", "auto", null], ["or", "m", null]]);
   const apart = mergeAccounts({ ...old, tasks: { research: [row("b", "auto")], review: [row("a", "auto")] } }); assert.equal(apart.providers[0].accountAuto, false); assert.deepEqual(names(apart), [["a", "auto", "due"]]);
   assert.equal(accountTitle("openrouter", "lavoro"), "OpenRouter · lavoro"); assert.equal(accountTitle("github-copilot", "GitHub Copilot+01"), "GitHub Copilot+01");
+});
+test("autocomplete: shortest variant, resting models skipped in silence", async () => {
+  const sessions = { a: { agent: "completer" }, b: { agent: "completer" } };
+  const s = setup({ sessions, tasks: { orchestration: [e("gh", "auto")], autocomplete: [e("or", "quick"), e("or", "spare")] } });
+  await s.fallback.onPrompt("a"); assert.deepEqual(sessions.a.model, { ...ref("openrouter/quick"), variant: "none" });
+  await s.fallback.onPrompt("a"); assert.equal(s.switched.length, 1);
+  assert.equal((await s.fail("a", "openrouter/quick")).to, "openrouter/spare");
+  await s.fallback.onPrompt("b"); assert.deepEqual(sessions.b.model, ref("openrouter/spare")); assert.deepEqual(await readFallbacks(s.ctx.storage, ["b"]), []);
 });

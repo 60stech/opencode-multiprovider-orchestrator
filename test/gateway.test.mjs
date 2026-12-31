@@ -23,17 +23,19 @@ async function setup(t, script, options = {}) {
       create: async (input) => { const s = { id: `s${sessions.size + 1}`, ...input }; sessions.set(s.id, s); calls.push(["create", input]); return s; },
       get: async ({ sessionID }) => sessions.get(sessionID),
       prompt: async (input) => { calls.push(["prompt", input]); setTimeout(() => script({ id: input.sessionID, emit: (type, data = {}) => emit(`session.${type}`, { sessionID: input.sessionID, ...data }), raw: emit, sessions, calls }), 0); },
+      remove: async (input) => { calls.push(["remove", input]); },
       interrupt: async (input) => { calls.push(["interrupt", input]); emit("session.step.failed", { sessionID: input.sessionID, tokens }); emit("session.execution.interrupted", { sessionID: input.sessionID }); },
     },
     permission: { reply: async (input) => { calls.push(["reply", input]); waiting.shift()?.(); } },
   };
   const rpc = { gatewayPrepare: async (input) => { calls.push(["prepare", input]); return { aliases: Object.fromEntries((input.chat?.tools || []).map((x) => [x.function.name, `client_${x.function.name}`])) }; }, gatewayRelease: async (i) => record("release")(i) };
-  const logs = [], engine = createEngine({ client, rpc, directory: "/w", ...options }), server = createGatewayServer({ engine, keyHash, log: (l) => logs.push(l), maxConcurrent: options.maxConcurrent });
+  const logs = [], stats = [], engine = { hasAgent: async () => options.completer !== false, ...createEngine({ client, rpc, directory: "/w", ...options }) }, server = createGatewayServer({ engine, keyHash, record: (x) => stats.push(x), log: (l) => logs.push(l), maxConcurrent: options.maxConcurrent });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { engine.close(); server.close(); server.closeAllConnections(); });
   const url = `http://127.0.0.1:${server.address().port}`;
   const post = (body, init = {}) => fetch(`${url}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${KEY}` }, body: typeof body === "string" ? body : JSON.stringify(body), ...init });
-  return { url, post, calls, logs, waiting, of: (name) => calls.filter(([n]) => n === name).map(([, i]) => i) };
+  const complete = (path, body, init = {}) => fetch(`${url}/v1/${path}`, { method: "POST", headers: { authorization: `Bearer ${KEY}` }, body: JSON.stringify({ model: "mpo/autocomplete", ...body }), ...init });
+  return { url, post, complete, stats, calls, logs, waiting, of: (name) => calls.filter(([n]) => n === name).map(([, i]) => i) };
 }
 const answer = (...texts) => ({ emit }) => { emit("step.started"); for (const delta of texts) emit("text.delta", { delta }); emit("step.ended", { tokens, finish: "stop" }); emit("execution.succeeded"); };
 const user = (content) => ({ role: "user", content });
@@ -45,7 +47,7 @@ test("only requests with the right key are served, and errors have the OpenAI sh
     const r = await fetch(`${s.url}/v1/models`, { headers }); assert.equal(r.status, 401); assert.equal((await r.json()).error.code, "invalid_api_key");
   }
   const models = await (await fetch(`${s.url}/v1/models`, { headers: { authorization: `Bearer ${KEY}` } })).json();
-  assert.deepEqual(models.data.map((m) => m.id), ["mpo/agent", "mpo/auto", "mpo/coding", "mpo/research", "mpo/review"]);
+  assert.deepEqual(models.data.map((m) => m.id), ["mpo/agent", "mpo/auto", "mpo/coding", "mpo/research", "mpo/review", "mpo/autocomplete"]);
   assert.deepEqual(await (await fetch(`${s.url}/health`)).json(), { ok: true });
   assert.equal((await s.post("{")).status, 400);
   assert.equal((await s.post({ model: "gpt-x", messages: [user("a")] })).status, 404);
@@ -154,7 +156,7 @@ test("what cannot be honoured is refused, not ignored", () => {
 
 test("from the network the model that works on this computer's files is neither listed nor usable", () => {
   const base = { model: "mpo/agent", messages: [user("x")] };
-  assert.ok(modelsFor(true).includes("mpo/agent")); assert.deepEqual(modelsFor(false), ["mpo/auto", "mpo/coding", "mpo/research", "mpo/review"]);
+  assert.ok(modelsFor(true).includes("mpo/agent")); assert.deepEqual(modelsFor(false), ["mpo/auto", "mpo/coding", "mpo/research", "mpo/review", "mpo/autocomplete"]);
   assert.equal(parseRequest(base).spec.agent, "orchestrator");
   assert.throws(() => parseRequest(base, { local: false }), (e) => e.status === 403 && e.code === "local_only");
   assert.ok(parseRequest({ ...base, model: "mpo/coding" }, { local: false }));
@@ -261,4 +263,23 @@ test("a request that finds OpenCode closed starts again on the new one, never tw
   assert.deepEqual(await attempt("mpo/agent", () => { throw lost(true); }), ["opencode_disconnected", "old"]);
   assert.deepEqual(await attempt("mpo/coding", (o) => { o.emit({ text: "a" }); throw lost(true); }), ["opencode_disconnected", "old"]);
   assert.deepEqual(await attempt("mpo/coding", () => { throw new Error("bug"); }), ["bug", "old"]);
+});
+
+test("autocomplete: both formats, one session each, removed afterwards", async (t) => {
+  const s = await setup(t, answer("```js\nreturn a;\n```"));
+  const fim = await sse(await s.complete("fim/completions", { prompt: "f(a) {\n  ", suffix: "\n}", stream: true }));
+  assert.deepEqual([fim.map((x) => x.choices?.[0].delta.content ?? x), fim[1].choices[0].finish_reason], [["return a;", "", "[DONE]"], "stop"]);
+  const plain = await (await s.complete("completions", { prompt: "f(a) {\n  ", suffix: "\n}" })).json(); assert.deepEqual([plain.object, plain.choices[0].text], ["text_completion", "return a;"]);
+  assert.equal(s.of("create")[0].agent, "completer"); assert.deepEqual(s.of("remove").map((x) => x.sessionID), ["s1", "s2"]); assert.equal(s.of("prepare")[0].chat.options.maxTokens, 256);
+  assert.deepEqual(s.stats.map((x) => x.target), ["mpo/autocomplete", "mpo/autocomplete"]); assert.ok(!s.logs.join().includes("return"), "no code in the log");
+  assert.equal((await s.post({ model: "mpo/autocomplete", messages: [user("a")] })).status, 400);
+  assert.equal((await fetch(`${s.url}/v1/fim/completions`, { method: "POST", body: "{}" })).status, 401);
+});
+test("autocomplete: a failure gives no suggestion and a pause; a closed request is stopped", async (t) => {
+  const s = await setup(t, ({ emit }) => emit("execution.failed", { error: { message: "no credits", status: 402 } }));
+  for (let i = 0; i < 3; i++) { const r = await s.complete("fim/completions", { prompt: "a" }); assert.equal(r.status, 200); assert.equal((await r.json()).choices[0].message.content, ""); }
+  assert.equal(s.of("create").length, 1, "no request while resting"); assert.equal(s.logs.length, 1);
+  const off = await setup(t, answer("x"), { completer: false }); assert.equal((await off.complete("completions", { prompt: "a" })).status, 404); assert.equal(off.calls.length, 0);
+  const slow = await setup(t, () => {}), ac = new AbortController(), p = slow.complete("fim/completions", { prompt: "a" }, { signal: ac.signal }).catch(() => {});
+  await until(() => slow.of("prompt").length); ac.abort(); await p; await until(() => slow.of("remove").length); assert.ok(slow.of("interrupt").length); assert.equal(slow.logs.length, 0);
 });

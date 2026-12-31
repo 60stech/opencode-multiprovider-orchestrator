@@ -85,3 +85,12 @@ test("scores: read again after 24 hours, last copy kept when offline", async () 
   assert.equal((await at(125 * H)).readAt, 125 * H); up = false;
   assert.equal((await at(150 * H)).readAt, 125 * H); assert.equal(calls, 3); assert.equal(saved.scores.length, 2);
 });
+test("autocomplete is optional, hidden, and never delegated to", () => {
+  const config = { version: 1, providers, tasks: { ...base, autocomplete: [e("or", "anthropic/claude-haiku-5.5")] } }, defs = buildAgentDefinitions(config), of = (n) => defs.find((d) => d.name === n);
+  assert.deepEqual([of("completer").hidden, of("completer").model.id], [true, "anthropic/claude-haiku-5.5"]); assert.doesNotMatch(of("orchestrator").system, /completer/);
+  assert.ok(!of("orchestrator").permissions.some((p) => p.resource === "completer")); assert.ok(!names(base).includes("completer"));
+  assert.deepEqual(unifyTasks(config.tasks).tasks.autocomplete, config.tasks.autocomplete);
+  assert.ok(!validateConfig({ ...config, tasks: { ...base, autocomplete: [e("or", "current-session")] } }).ok); assert.ok(validateConfig(config).ok);
+  const list = [{ instanceId: "or", models: ["z/best", "openai/gpt-6-luna-pro", "openai/gpt-6-luna", "~anthropic/claude-haiku-5.5", "anthropic/claude-haiku-5.5"].map((id) => ({ id })) }];
+  assert.deepEqual(suggestTasks({ providers: list, tasks: ["autocomplete"], count: 3 }).tasks.autocomplete.map((x) => x.modelId), ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"]);
+});

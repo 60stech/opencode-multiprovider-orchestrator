@@ -24,6 +24,7 @@ export function applyAgents(editor, definitions, scope) {
       if (managed) {
         agent.description = def.description;
         agent.mode = def.mode;
+        if (def.hidden) agent.hidden = true;
         agent.system = def.system;
         agent.permissions.push(...def.permissions);
       }

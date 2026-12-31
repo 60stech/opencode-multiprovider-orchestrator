@@ -290,7 +290,7 @@ p.p("Salva e scegli MPO Auto nella chat. Lo stesso indirizzo vale per chat e mod
 p.h("Cline")
 p.code(["API Provider  OpenAI Compatible","Base URL      http://<IP>:4318/v1","API Key       la chiave MPO","Model ID      mpo/auto"])
 p.p("<IP> è 127.0.0.1 sullo stesso PC, altrimenti quello usato con --host. Su ogni PC inserisci di nuovo la chiave.")
-p.muted("Provato con VS Code 1.151. I suggerimenti mentre scrivi non passano da MPO: Copilot non lo permette.")
+p.muted("Provato con VS Code 1.151. Per i suggerimenti mentre scrivi serve Continue: vedi le pagine 19 e 20.")
 pages.append(p)
 #18 daily use in VS Code
 p=Page("VS Code: prova, costi e problemi")
@@ -307,14 +307,45 @@ p.bullets([
 "File non trovati: apri la cartella del progetto in VS Code.",
 "Troppi token: togli gli strumenti che non usi."])
 pages.append(p)
-#19 example
+#19 autocomplete setup
+p=Page("Suggerimenti mentre scrivi: configurazione")
+p.p("Copilot non permette di usare MPO per i suggerimenti. Serve l'estensione Continue, che convive con la chat di Copilot.")
+p.h("1. Scegli i modelli in MPO")
+p.bullets([
+"Con mpo config --web apri il gruppo Autocompletamento.",
+"Premi Solo per questo gruppo, poi Usa questi modelli, e salva."])
+p.h("2. Installa Continue e apri il suo file")
+p.p("In VS Code premi Ctrl+Shift+X, cerca questo ID esatto, installa e apri una volta il pannello. Poi Ctrl+Shift+P, File: Open File.")
+p.code(["ID:   Continue.continue", "File: " + r"C:\Users\<utente>\.continue\config.yaml"])
+p.h("3. Inserisci il modello")
+p.code(["models:","  - name: MPO Autocomplete","    provider: mistral","    model: mpo/autocomplete","    apiBase: http://<IP>:4318/v1","    apiKey: LA_CHIAVE_MPO","    roles: [autocomplete]","    autocompleteOptions: { modelTimeout: 1000 }"])
+p.muted("mistral è solo il formato: la chiave è quella di MPO. Richiede MPO 0.1.32.")
+pages.append(p)
+#20 autocomplete check
+p=Page("Suggerimenti mentre scrivi: verifica")
+p.bullets([
+"Salva il file ed esegui Developer: Reload Window.",
+"In Continue, sezione Models, Autocomplete deve indicare MPO Autocomplete. Chat ed Edit vuoti sono normali.",
+"Se sono attivi, spegni i suggerimenti di Copilot."])
+p.h("Prova")
+p.p("In un file di codice salvato scrivi l'inizio di una funzione, vai a capo e aspetta un secondo. Tab accetta il testo in grigio, Esc lo ignora.")
+p.p("Nel terminale di mpo api compare una riga per richiesta:")
+p.code(["mpo/autocomplete 617ms 713 token"])
+p.h("Se non compare nulla")
+p.bullets([
+"Nessuna riga: esegui Toggle Autocomplete Enabled.",
+"In pausa 30 secondi: errore dei modelli, spesso credito finito.",
+"Modello troppo lento: metti per primo uno più veloce."])
+p.callout("Attenzione ai costi", "Ogni pausa mentre scrivi è una richiesta. Con claude-haiku-5.5 calcola 10-20 centesimi di dollaro ogni 1.000. mpo costs li mostra a parte.")
+pages.append(p)
+#21 example
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
 p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","Scrivi /mpo on nella sessione."])
 p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.")
 pages.append(p)
-#20 limits checklist
+#22 limits checklist
 p=Page("Limiti onesti e checklist")
 p.h("Che cosa sapere")
 p.bullets([

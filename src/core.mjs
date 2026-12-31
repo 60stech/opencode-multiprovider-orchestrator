@@ -30,9 +30,12 @@ export const TASK_GROUPS = [
   { id: "implementation", label: "Sviluppo", about: "codice, errori, test, documentazione", tasks: ["implementation", "debugging", "testing", "documentation"] },
   { id: "review", label: "Revisione", about: "controllo indipendente", tasks: ["review"] },
 ];
+/** Suggestions while typing, only through the API. Optional and apart: without models it has no agent, and it is never delegated to. */
+export const COMPLETION_GROUP = { id: "autocomplete", label: "Autocompletamento", about: "suggerimenti mentre scrivi, via API (facoltativo)", tasks: ["autocomplete"] };
+const ALL_GROUPS = [...TASK_GROUPS, COMPLETION_GROUP];
 const TASK_NAMES = { planning: "Piani", debugging: "Errori", testing: "Test", documentation: "Documentazione" };
-export const groupOf = (task) => TASK_GROUPS.find((g) => g.tasks.includes(task)) || null;
-export const taskLabel = (task) => TASK_NAMES[task] || TASK_GROUPS.find((g) => g.id === task)?.label || task;
+export const groupOf = (task) => ALL_GROUPS.find((g) => g.tasks.includes(task)) || null;
+export const taskLabel = (task) => TASK_NAMES[task] || ALL_GROUPS.find((g) => g.id === task)?.label || task;
 const chainKey = (cascade) => (cascade || []).filter((e) => !e.automaticFinalFallback).map((e) => `${e.providerInstanceId}/${e.modelId}`).join(" > ");
 /** A task has its own agent only when its cascade differs from the one of its group. */
 export function isCustomTask(config, task) {
@@ -112,6 +115,7 @@ export function validateConfig(config) {
       if (e.maxAttempts != null && (!Number.isInteger(e.maxAttempts) || e.maxAttempts < 1 || e.maxAttempts > 5)) errors.push(`${taskLabel(task)}, riga ${i + 1}: i tentativi devono essere da 1 a 5`);
     });
   }
+  if (Array.isArray(tasks.autocomplete) && tasks.autocomplete.some(isSessionModel)) errors.push("Autocompletamento: scegli un modello preciso, non quello della sessione");
   if (config.policy?.reviewerDifferentFromCoder) {
     const coder = tasks.implementation?.[0]?.providerInstanceId;
     const review = tasks.review || [];
@@ -231,6 +235,7 @@ const AGENTS = [
   ["tester", "subagent", "testing", "eseguire test", "Esegui test mirati e regressione, riporta esiti esatti. Non modificare il codice se non è richiesto.", [["edit","*","deny"],["shell","*","ask"]]],
   ["docs", "subagent", "documentation", "scrivere documentazione", "README/guide/changelog. Modifica solo documentazione.", [["edit","*.md","allow"],["shell","*","deny"]]],
   ["reviewer", "subagent", "review", "revisione indipendente", "Review indipendente: correttezza, sicurezza, regressioni. Sola lettura, findings per severità con file/linea.", READ_ONLY],
+  ["completer", "subagent", "autocomplete", "completare il codice mentre si scrive", "Completa il codice nel punto indicato, senza spiegazioni.", READ_ONLY],
   ["fallback-opencode", "subagent", "orchestration", "solo se gli altri agenti falliscono", "Fallback finale OpenCode: esegui il task con modello sessione corrente quando provider precedenti falliscono.", [["edit","*","ask"],["shell","*","ask"]]],
 ];
 const ORCHESTRATOR_PROMPT = (delegations) => `Capisci la richiesta, delega ai subagenti, controlla i risultati, sintetizza. Per una lettura semplice (pochi file già noti o una sola ricerca) fai da solo con read, glob e grep: delegare costa un contesto nuovo. Tutto il resto va delegato: ogni agente usa il modello scelto dall'utente per quel lavoro. Deleghe:
@@ -331,8 +336,8 @@ export function resolveTaskModel(config, task) {
 
 /** Single source for both the agent files and the agents the plugin registers at runtime. */
 export function buildAgentDefinitions(config) {
-  const active = AGENTS.filter(([, , task]) => groupOf(task).id === task || isCustomTask(config, task));
-  const helpers = active.filter(([, mode]) => mode === "subagent");
+  const active = AGENTS.filter(([, , task]) => task === COMPLETION_GROUP.id ? cascadeFor(config, task).length : groupOf(task).id === task || isCustomTask(config, task));
+  const helpers = active.filter(([, mode, task]) => mode === "subagent" && task !== COMPLETION_GROUP.id);
   // Work of the group that has no agent of its own.
   const sharedBy = ([name, , task]) => name === "fallback-opencode" ? [] : AGENTS.filter(([, , t]) => t !== task && groupOf(t).id === task && !isCustomTask(config, t));
   const useOf = (agent) => [agent[3], ...sharedBy(agent).map((a) => a[3])].join(", ");
@@ -344,7 +349,7 @@ export function buildAgentDefinitions(config) {
     const rules = name === "orchestrator" ? orchestratorPermissions(helpers.map(([n]) => n)) : perms;
     const cascadeNote = cascadeFor(config, task).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
     return {
-      name, mode, task, description: `${name} — ${use} — ${AGENT_MARKER} (${task})`,
+      name, mode, task, ...(task === COMPLETION_GROUP.id ? { hidden: true } : {}), description: `${name} — ${use} — ${AGENT_MARKER} (${task})`,
       // fallback-opencode is the way out when configured models fail: never pin it to one of them.
       model: name === "fallback-opencode" ? null : resolveTaskModel(config, task),
       permissions: rules.map(([action, resource, effect]) => ({ action, resource, effect })),
@@ -358,7 +363,7 @@ export function generateAgentPack(config) {
   for (const a of buildAgentDefinitions(config)) {
     const modelLine = a.model ? `model: ${a.model.providerID}/${a.model.id}\n` : "";
     files[`.opencode/agents/${a.name}.md`] =
-`---\ndescription: ${a.description}\nmode: ${a.mode}\n${modelLine}permissions:\n${a.permissions.map(p => `  - action: ${p.action}\n    resource: "${p.resource}"\n    effect: ${p.effect}`).join("\n")}\n---\n\n${a.system}\n`;
+`---\ndescription: ${a.description}\nmode: ${a.mode}\n${a.hidden ? "hidden: true\n" : ""}${modelLine}permissions:\n${a.permissions.map(p => `  - action: ${p.action}\n    resource: "${p.resource}"\n    effect: ${p.effect}`).join("\n")}\n---\n\n${a.system}\n`;
   }
   files["opencode.jsonc"] = JSON.stringify({ $schema: "https://opencode.ai/config.json", experimental: { subagent_depth: 1 } }, null, 2) + "\n";
   return files;

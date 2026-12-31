@@ -71,6 +71,7 @@ Per ogni messaggio è normale vedere più righe: l'editor fa una richiesta ogni 
 |---|---|
 | `mpo/auto` | quasi sempre: MPO sceglie il gruppo a ogni richiesta |
 | `mpo/coding`, `mpo/research`, `mpo/review` | per usare sempre lo stesso gruppo |
+| `mpo/autocomplete` | solo per i suggerimenti mentre scrivi, non per la chat |
 | `mpo/agent` | OpenCode completo, sui file del PC dove gira MPO. Risponde solo a quel PC, su `127.0.0.1` |
 
 ## Costi, crediti e consumi
@@ -94,7 +95,68 @@ Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7
 
 ## Suggerimenti mentre scrivi
 
-L'API non offre ancora l'autocompletamento. Quello di Copilot non si può indirizzare a MPO e richiede l'accesso a GitHub in VS Code.
+Copilot non permette di indirizzare i suoi suggerimenti a MPO. Serve l'estensione **Continue**, che può convivere con Copilot: Continue per i suggerimenti, Copilot per la chat. Funziona anche con altri programmi che usano `/v1/fim/completions` (formato Mistral) o `/v1/completions` (formato OpenAI, con `prompt` e `suffix`). Richiede MPO 0.1.32 o successiva.
+
+1. In `mpo config --web` scegli il gruppo **Autocompletamento**, premi **Solo per questo gruppo** → **Usa questi modelli** e salva. È facoltativo e all'inizio è spento. Se `mpo api` era già in esecuzione prima di aggiornare MPO, riavvialo.
+2. In VS Code premi `Ctrl+Shift+X`, cerca l'ID esatto **`Continue.continue`** e installa l'estensione: ce ne sono altre dal nome simile. Da terminale: `code --install-extension Continue.continue`. Poi apri una volta il suo pannello: crea la cartella di configurazione.
+3. Apri il file con `Ctrl+Shift+P` → **File: Open File...**. Le impostazioni di Continue mostrano solo una UI, ma la configurazione è in questo file; se manca, crealo:
+   - Windows: `C:\Users\<utente>\.continue\config.yaml`
+   - macOS e Linux: `~/.continue/config.yaml`
+4. Inserisci il modello. Se il file contiene già altri modelli, aggiungi solo la voce sotto `models:`.
+
+```yaml
+name: MPO
+version: 0.0.1
+schema: v1
+models:
+  - name: MPO Autocomplete
+    provider: mistral            # è il formato della richiesta: il modello lo sceglie MPO
+    model: mpo/autocomplete
+    apiBase: http://<IP>:4318/v1
+    apiKey: LA_CHIAVE_MPO
+    roles: [autocomplete]
+    autocompleteOptions:
+      debounceDelay: 350         # attesa dopo l'ultimo tasto, in millisecondi
+      modelTimeout: 1000
+```
+
+`provider: mistral` indica solo il formato della richiesta: non serve un account Mistral, e `apiKey` è la chiave MPO.
+
+5. Salva ed esegui `Ctrl+Shift+P` → **Developer: Reload Window**.
+6. Disattiva i suggerimenti di Copilot, se sono attivi: altrimenti le due estensioni si sovrappongono.
+
+**Cosa mostra la UI di Continue.** Non i valori del file, ma solo il modello assegnato a ogni ruolo. In **Models**, alla voce **Autocomplete**, deve comparire **MPO Autocomplete**. Chat, Edit e Apply restano vuoti: è normale. Se manca anche Autocomplete, scegli la configurazione locale nel menu delle configurazioni: quelle create dalla UI, come `new-config.yaml`, sono file diversi.
+
+**Prova.** Apri un file di codice salvato, scrivi `function somma(a, b) {`, vai a capo e aspetta circa un secondo. Il suggerimento appare in grigio: **Tab** lo accetta, **Esc** lo ignora. Per chiederlo subito: `Ctrl+Shift+P` → **Continue: Force Autocomplete**. Nel terminale di `mpo api` compare una riga per ogni richiesta:
+
+```text
+11:56:27 mpo/autocomplete 617ms 713 token
+```
+
+**Velocità.** In una prova reale con Continue 2.0.0 le risposte hanno impiegato da 0,6 a 0,95 secondi, più l'attesa di `debounceDelay`. Con 200 invece di 350 i suggerimenti partono prima, ma le richieste, e quindi i costi, aumentano.
+
+**Modelli.** Mentre scrivi conta la velocità. Misurati attraverso MPO su dieci completamenti brevi:
+
+| Modello (OpenRouter) | Corretti | Tempo tipico |
+|---|---|---|
+| `anthropic/claude-haiku-5.5` | 10/10 | 0,65 s |
+| `mistralai/mistral-5-flash` | 10/10 | 1,1 s |
+| `openai/gpt-6-luna` | 8/10 | 0,6 s |
+
+I modelli gratuiti e Copilot `auto` sono di solito troppo lenti.
+
+**Costi.** Ogni pausa mentre scrivi è una richiesta. Con `claude-haiku-5.5` calcola 10-20 centesimi di dollaro ogni 1.000 richieste: nella prova reale, di sole 5 richieste, circa 10. `mpo costs` li mostra a parte, senza quelli annullati mentre scrivevi, che il provider può comunque addebitare.
+
+**Se non compare nulla** guarda il terminale dell'API:
+
+| Nel terminale | Cosa fare |
+|---|---|
+| nessuna riga | Continue non invia richieste: esegui **Toggle Autocomplete Enabled** da `Ctrl+Shift+P` e controlla il modello nella UI |
+| `in pausa 30 secondi` | i modelli hanno dato errore: leggi il motivo nella riga, spesso è il credito esaurito |
+| `modello troppo lento` | nessuna risposta entro 5 secondi: metti per primo un modello più veloce |
+| `nessun suggerimento` | il modello ha risposto, ma senza testo da aggiungere |
+
+Se Continue segnala una chiave errata, inserisci di nuovo la chiave MPO in `apiKey`. Un errore non interrompe la scrittura: MPO non suggerisce nulla e riprova dopo 30 secondi. Oltre 5 secondi rinuncia alla richiesta.
 
 ## Se qualcosa non va
 

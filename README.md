@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.31 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.32 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -158,6 +158,7 @@ La cartella da cui lo avvii è quella in cui lavora `mpo/agent` e ne decide la c
 | `mpo/auto` | file e strumenti **del client** | **consigliato** in Cline, Copilot, Continue, OpenCode su un altro PC: MPO sceglie il gruppo |
 | `mpo/coding` | file e strumenti **del client** | sempre i modelli di Sviluppo |
 | `mpo/research`, `mpo/review` | file e strumenti **del client** | sempre i modelli di Analisi o di Revisione |
+| `mpo/autocomplete` | il testo vicino al cursore | suggerimenti mentre scrivi, con Continue e simili |
 | `mpo/agent` | file e strumenti **del PC che offre l'API** | programmi di questo stesso PC: **dalla rete è bloccato** |
 
 `mpo/agent` rifiuta le richieste con strumenti del client: eviti che un editor creda di aver modificato i propri file.
@@ -172,7 +173,7 @@ La cartella da cui lo avvii è quella in cui lavora `mpo/agent` e ne decide la c
 
 **Guida passo passo per VS Code:** [docs/usare-mpo-da-vscode.md](docs/usare-mpo-da-vscode.md).
 
-**Copilot in VS Code:** `Chat: Manage Language Models` → Add Models → Custom Endpoint, tipo Chat Completions, `id` `mpo/auto`, `url` `http://<IP>:4318/v1/chat/completions` (completo), `toolCalling` `true`, `vision` `false`. Vale per la chat, non per i suggerimenti mentre scrivi.
+**Copilot in VS Code:** `Chat: Manage Language Models` → Add Models → Custom Endpoint, tipo Chat Completions, `id` `mpo/auto`, `url` `http://<IP>:4318/v1/chat/completions` (completo), `toolCalling` `true`, `vision` `false`. Vale per la chat: per i suggerimenti mentre scrivi vedi **Autocompletamento**.
 
 **OpenCode su un altro PC** (`opencode.json`, chiave nella variabile `MPO_API_KEY`):
 
@@ -198,7 +199,9 @@ Non aggiungere questo provider sul PC che offre l'API, né alle sue cascate: le 
 - `mpo/agent`, l'unico che lavora sui file, risponde solo su `http://127.0.0.1:4318/v1`. Non mettere davanti all'API un proxy o un tunnel su questo PC: le richieste sembrerebbero locali. Le azioni che chiedono conferma, come i comandi, vengono rifiutate; `--auto-approve` le consente.
 - È pensata per uso personale: gli abbonamenti collegati hanno condizioni proprie.
 
-**Non ancora disponibili:** autocomplete, immagini, `response_format`, `tool_choice` obbligatorio.
+**Autocompletamento.** `mpo/autocomplete` risponde su `/v1/fim/completions` e `/v1/completions`, per l'estensione Continue (ID `Continue.continue`) e programmi simili, non per Copilot. È facoltativo: si attiva aggiungendo modelli veloci al gruppo **Autocompletamento**. Configurazione, modelli misurati e costi in [docs/usare-mpo-da-vscode.md](docs/usare-mpo-da-vscode.md#suggerimenti-mentre-scrivi).
+
+**Non ancora disponibili:** immagini, `response_format`, `tool_choice` obbligatorio.
 
 ## Provider definibili
 Muse OAuth · Muse API (Meta Model API, MODEL_API_KEY) · ChatGPT Plus/Pro OAuth · Claude Agent provider integrato OpenCode (prerequisito Claude Code + login) · **Ollama piano mensile Pro/Max/Team** (`ollama-cloud`: consigliato signin locale `:cloud`, API key solo diretto opzionale) · OpenCode Go · API key pay-as-you-go (OpenRouter/Anthropic/OpenAI/Gemini/custom OpenAI-compatible) · Ollama locale/LM Studio/vLLM senza chiave · Mock demo.

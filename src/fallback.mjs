@@ -54,6 +54,16 @@ export function createFallback({ ctx, config, definitions, onSwitch = () => {}, 
     if (wanted && wanted !== list[0]) await ctx.credential.activate({ credentialID: wanted.id });
   }
 
+  /** While typing there is no time for reasoning: the shortest variant the model offers. */
+  const quick = new Map();
+  async function quickVariant(ref) {
+    if (!quick.has(name(ref))) {
+      const ids = ((await ctx.model.list())?.data || []).find((m) => same(m, ref))?.variants?.map((v) => v.id) || [];
+      quick.set(name(ref), ["none", "off", "minimal", "low"].find((v) => ids.includes(v)));
+    }
+    return quick.get(name(ref));
+  }
+
   /** The model the user had selected in OpenCode: what `current-session` stands for. */
   async function sessionModel(info) {
     let root = info;
@@ -67,6 +77,7 @@ export function createFallback({ ctx, config, definitions, onSwitch = () => {}, 
     for (const entry of cascadeFor(config, agent.task)) {
       const session = isSessionModel(entry), ref = session ? await sessionModel(info) : modelRefFor(config, entry);
       if (!ref) continue;
+      if (agent.task === "autocomplete") { const variant = await quickVariant(ref); if (variant) ref.variant = variant; }
       for (const account of session ? [null] : await accountsFor(entry, ref.providerID)) if (!list.some((e) => same(e.ref, ref) && e.account === account)) list.push({ ref, account, session, maxAttempts: entry.maxAttempts ?? 1, cooldownSec: entry.cooldownSec ?? 300 });
     }
     return list;
@@ -96,6 +107,12 @@ export function createFallback({ ctx, config, definitions, onSwitch = () => {}, 
       const list = await cascade(agent, info), current = reference(info.model) ?? agent.model;
       const wanted = list.find((e) => !cooling(e)) ?? list[0];
       if (!wanted) return;
+      // One session per suggestion, removed right after: nothing to restore, and no notice at every key.
+      if (agent.task === "autocomplete") {
+        await activate(wanted);
+        if (!same(current, wanted.ref) || wanted.ref.variant !== info.model?.variant) await ctx.session.switchModel({ sessionID, model: { ...wanted.ref } });
+        return;
+      }
       const row = current && (list.some((e) => e.account && same(e.ref, current)) ? find(list, current, await activeAccount(current.providerID)) : find(list, current));
       // `current-session` first: the user's own selection stands, unless a fallback replaced it.
       const replaced = await ctx.storage.get(`fallback-from/${sessionID}`);

@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { answerCommand, chatCommand } from "./gateway-chat.mjs";
+import { cleanCompletion, COMPLETION_MODEL, completionMessages, parseCompletion } from "./gateway-complete.mjs";
 import { describe, heaviest, measure } from "./gateway-size.mjs";
 import { routeMessages } from "./gateway-route.mjs";
 import { recordStats } from "./gateway-stats.mjs";
@@ -25,7 +26,9 @@ export const MODELS = {
   "mpo/coding": { agent: "coder", about: "modelli del gruppo Sviluppo" },
   "mpo/research": { agent: "researcher", about: "modelli del gruppo Analisi" },
   "mpo/review": { agent: "reviewer", about: "modelli del gruppo Revisione" },
+  [COMPLETION_MODEL]: { agent: "completer", completion: true, about: "suggerimenti mentre scrivi (Continue e simili)" },
 };
+const COMPLETION_TIMEOUT_MS = 5000, COMPLETION_REST_MS = 30_000, MAX_COMPLETIONS = 4;
 const MAX_BODY = 16 * 1024 * 1024, PING_MS = 15_000, MAX_CONVERSATIONS = 200;
 
 /* ---------- key ---------- */
@@ -74,6 +77,7 @@ export function parseRequest(body, { local = true } = {}) {
   if (spec.remote && !messages.some((m) => m.role === "user")) throw new ApiError(400, "Serve almeno un messaggio dell'utente");
   const options = {};
   for (const [from, to] of [["temperature", "temperature"], ["top_p", "topP"], ["max_tokens", "maxTokens"], ["max_completion_tokens", "maxTokens"]]) if (Number.isFinite(body[from])) options[to] = body[from];
+  if (spec.completion) throw new ApiError(400, `${COMPLETION_MODEL} serve solo per l'autocompletamento (/v1/fim/completions o /v1/completions)`);
   const target = spec.auto ? routeMessages(messages, textOf) : body.model;
   return { model: body.model, target, spec: MODELS[target], messages, tools, options, stream: body.stream === true, includeUsage: body.stream_options?.include_usage === true };
 }
@@ -132,7 +136,7 @@ export function createEngine({ client, rpc, directory, events = createEvents(cli
       if (earlier) prompt = `Conversazione precedente, come contesto:\n\n${earlier}\n\nRichiesta attuale:\n${prompt}`;
     }
     const tokens = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
-    let prompted = false;
+    let prompted = false, cost = 0;
     let off, answer = "", stepText = false, sent = false, finish = "stop", stopped = false;
     const names = new Map(), calls = [];
     // Helpers work in the background: the agent goes idle, then their result wakes it up again.
@@ -141,6 +145,7 @@ export function createEngine({ client, rpc, directory, events = createEvents(cli
     try {
       await new Promise((resolve, reject) => {
         const onAbort = () => { interrupt(); reject(signal.reason ?? new Error("Richiesta annullata")); };
+        if (signal.aborted) return onAbort(); // while the session was being prepared
         signal.addEventListener("abort", onAbort, { once: true });
         const count = (t) => { if (!t) return; tokens.input += t.input; tokens.output += t.output; tokens.reasoning += t.reasoning; tokens.cacheRead += t.cache.read; tokens.cacheWrite += t.cache.write; };
         const settle = () => {
@@ -174,7 +179,7 @@ export function createEngine({ client, rpc, directory, events = createEvents(cli
             case "session.tool.input.started": names.set(d.id, d.name); break;
             case "session.tool.input.ended": if (!spec.remote) calls.push({ id: d.id, type: "function", function: { name: originalName[names.get(d.id)] ?? names.get(d.id), arguments: d.text || "{}" } }); break;
             case "session.step.streamed": if (calls.length) { stopped = true; finish = "tool_calls"; interrupt(); } break;
-            case "session.step.ended": count(d.tokens); if (d.finish === "length" || d.finish === "content-filter") finish = d.finish.replace("-", "_"); break;
+            case "session.step.ended": count(d.tokens); cost += d.cost || 0; if (d.finish === "length" || d.finish === "content-filter") finish = d.finish.replace("-", "_"); break;
             case "session.step.failed": count(d.tokens); break;
             // Another model would start its answer from the beginning, after text the client already has.
             case "session.retry.scheduled": if (sent && !spec.remote) { stopped = true; interrupt(); reject(new ApiError(502, `Risposta interrotta dal provider: ${d.error?.message || "errore"}`, "upstream_interrupted")); } break;
@@ -191,9 +196,11 @@ export function createEngine({ client, rpc, directory, events = createEvents(cli
         conversations.set(conversationKey([...messages, { role: "assistant", content: answer }]), sessionID);
         if (conversations.size > MAX_CONVERSATIONS) conversations.delete(conversations.keys().next().value);
       }
-      return { finish, usage: toUsage(tokens) };
-    } catch (e) { interrupt(); throw Object.assign(e, { prompted }); }
-    finally { off?.(); clearTimeout(wake); if (!spec.remote) await rpc.gatewayRelease({ sessionID }).catch(() => {}); }
+      return { finish, usage: toUsage(tokens), cost };
+    } catch (e) { const stopping = interrupt(); if (request.once) await stopping; throw Object.assign(e, { prompted }); }
+    finally { off?.(); clearTimeout(wake); if (!spec.remote) await rpc.gatewayRelease({ sessionID }).catch(() => {});
+      // Hundreds a day: they would bury the real sessions.
+      if (request.once) await client.session.remove({ sessionID }).catch(() => {}); }
   }
   return { run, close: events.close };
 }
@@ -213,6 +220,38 @@ export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcur
   let active = 0, lastTools = "";
   const json = (res, status, value) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(value)); };
   const errorBody = (e) => ({ error: { message: e instanceof ApiError ? e.message : "Errore interno del gateway MPO", type: e.type || "mpo_error", code: e.code || "internal_error", param: null } });
+
+  let completing = 0, restUntil = 0, warned = 0;
+  async function complete(req, res, fim) {
+    const c = parseCompletion(await readBody(req), (...a) => new ApiError(...a)), started = Date.now();
+    if (!await engine.hasAgent("completer")) throw new ApiError(404, "Autocompletamento non configurato: con `mpo config --web` aggiungi un modello al gruppo Autocompletamento", "autocomplete_not_configured");
+    const ac = new AbortController(), base = { id: `cmpl-${randomUUID()}`, created: Math.floor(started / 1000), model: COMPLETION_MODEL };
+    // Every key pressed closes the request before: what it was doing is stopped.
+    res.on("close", () => { if (!res.writableFinished) ac.abort(new Error("Client disconnesso")); });
+    const late = setTimeout(() => ac.abort(new Error("nessuna risposta in tempo utile")), COMPLETION_TIMEOUT_MS);
+    let text = "", usage = toUsage({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }), finish = "stop";
+    // No suggestion is better than an error while typing: failures are only logged, and stop the requests for a while.
+    if (completing < MAX_COMPLETIONS && Date.now() >= restUntil) {
+      completing += 1;
+      const messages = completionMessages(c);
+      try {
+        const done = await engine.run({ model: COMPLETION_MODEL, target: COMPLETION_MODEL, spec: MODELS[COMPLETION_MODEL], messages, tools: [], options: { maxTokens: c.maxTokens }, once: true }, { signal: ac.signal, emit: (part) => { if (part.text) text += part.text; } });
+        ({ usage, finish } = done); text = cleanCompletion(text, c);
+        log(`${COMPLETION_MODEL} ${Date.now() - started}ms ${usage.total_tokens} token${text ? "" : ", nessun suggerimento"}`);
+        try { record({ target: COMPLETION_MODEL, size: measure(messages, [], textOf), usage, cost: done.cost }); } catch (e) { log(`   statistica non salvata: ${e.message}`); }
+      } catch (e) {
+        text = "";
+        if (res.destroyed) return;
+        if (!ac.signal.aborted) restUntil = Date.now() + COMPLETION_REST_MS;
+        if (Date.now() - warned > COMPLETION_REST_MS) { warned = Date.now(); log(`${COMPLETION_MODEL} ${ac.signal.aborted ? "modello troppo lento, nessun suggerimento" : `in pausa ${COMPLETION_REST_MS / 1000} secondi: ${e.message}`}`); }
+      } finally { completing -= 1; clearTimeout(late); }
+    } else clearTimeout(late);
+    if (!c.stream) return json(res, 200, { ...base, object: fim ? "chat.completion" : "text_completion", choices: [{ index: 0, finish_reason: finish, ...(fim ? { message: { role: "assistant", content: text } } : { text, logprobs: null }) }], usage });
+    res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" });
+    const chunk = (t, finish_reason) => res.write(`data: ${JSON.stringify({ ...base, object: fim ? "chat.completion.chunk" : "text_completion", choices: [{ index: 0, finish_reason, ...(fim ? { delta: { content: t } } : { text: t, logprobs: null }) }] })}\n\n`);
+    if (text) chunk(text, null);
+    chunk("", finish); res.end("data: [DONE]\n\n");
+  }
 
   async function chat(req, res) {
     const request = parseRequest(await readBody(req), { local: isLoopback(req.socket.remoteAddress) }), started = Date.now(), command = chatCommand(request.messages, textOf);
@@ -278,6 +317,8 @@ export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcur
       if (!token || !timingSafeEqual(sha(token), expected)) throw new ApiError(401, "Chiave API MPO assente o errata", "invalid_api_key", "authentication_error");
       if (req.method === "GET" && path === "/v1/models") return json(res, 200, { object: "list", data: modelsFor(isLoopback(req.socket.remoteAddress)).map((id) => ({ id, object: "model", created: 0, owned_by: "mpo" })) });
       if (req.method === "POST" && path === "/v1/chat/completions") return await chat(req, res);
+      if (req.method === "POST" && path === "/v1/fim/completions") return await complete(req, res, true);
+      if (req.method === "POST" && path === "/v1/completions") return await complete(req, res, false);
       throw new ApiError(404, `Percorso non disponibile: ${req.method} ${path}`, "not_found");
     } catch (e) {
       if (!(e instanceof ApiError)) log(`errore: ${e.message}`);
@@ -290,7 +331,7 @@ const isDisconnection = (e) => e.code === "opencode_disconnected" || !(e instanc
 /** Runs requests on the live OpenCode. One that met a closed OpenCode starts again on the new one, unless work may have been done already. */
 export function createResilientEngine(supervisor) {
   const unavailable = () => new ApiError(503, "OpenCode non è disponibile: il servizio sta provando a riavviarlo, riprova tra poco", "opencode_unavailable");
-  return { async source() { const live = await supervisor.get(); if (!live) throw unavailable(); return live.source; }, async run(request, { emit, signal }) {
+  return { async source() { const live = await supervisor.get(); if (!live) throw unavailable(); return live.source; }, async hasAgent(name) { const live = await supervisor.get(); if (!live) throw unavailable(); return live.hasAgent(name); }, async run(request, { emit, signal }) {
     let sent = false;
     const options = { signal, emit: (part) => { sent = true; emit(part); } };
     const live = await supervisor.get();
@@ -312,7 +353,7 @@ export function createResilientEngine(supervisor) {
 
 /** Uses this OpenCode for the folder; fails when the MPO agents are not there. */
 async function connectEngine({ OpenCode, headers, endpoint, rpcDefinition, directory, autoApprove, conversations }) {
-  const client = OpenCode.make({ baseUrl: endpoint.url, headers }), location = { directory }, wanted = Object.values(MODELS).map((m) => m.agent).filter(Boolean);
+  const client = OpenCode.make({ baseUrl: endpoint.url, headers }), location = { directory }, wanted = Object.values(MODELS).filter((m) => !m.completion).map((m) => m.agent).filter(Boolean);
   // The first access to a folder answers before its plugins are loaded.
   let missing = wanted;
   for (let i = 0; i < 40 && missing.length; i++) {
@@ -322,7 +363,10 @@ async function connectEngine({ OpenCode, headers, endpoint, rpcDefinition, direc
   }
   if (missing.length) throw new Error(`in questa cartella mancano gli agenti MPO (${missing.join(", ")}): esegui \`mpo config\` e controlla che il plugin sia installato`);
   const api = client.rpc(rpcDefinition), rpc = Object.fromEntries(["gatewayPrepare", "gatewayRelease"].map((m) => [m, (input) => api[m](input, { location })]));
-  return { ...createEngine({ client, rpc, directory, autoApprove, conversations }), source: { client, usage: () => api.usage({}, { location }) } };
+  // Asked at every key: the answer is kept for a few seconds, so a saved configuration still counts soon.
+  let known = null;
+  const hasAgent = async (name) => { if (!known || Date.now() - known.at > 10_000) known = { at: Date.now(), ids: (await client.agent.list({ location })).data.map((a) => a.id) }; return known.ids.includes(name); };
+  return { hasAgent, ...createEngine({ client, rpc, directory, autoApprove, conversations }), source: { client, usage: () => api.usage({}, { location }) } };
 }
 
 async function startOpenCode() {
