@@ -146,7 +146,8 @@ OpenCode ha un solo account attivo per provider: il cambio vale anche per le alt
 
 ```powershell
 mpo api                                # solo da questo PC
-mpo api --host <IP-LAN-di-questo-PC>   # anche da altri PC della rete
+mpo api --host <IP-Tailscale>          # altri PC con Tailscale: cifrato, anche fuori casa
+mpo api --host <IP-LAN-di-questo-PC>   # altri PC della stessa rete, senza Tailscale: non cifrato
 mpo api key                            # nuova chiave: la precedente non vale più
 mpo api stats --days 30                # token per gruppo, composizione, strumenti mai usati
 ```

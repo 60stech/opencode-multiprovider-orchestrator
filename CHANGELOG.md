@@ -8,6 +8,7 @@
 - `mpo config --web`: un avviso dice quando il comando è stato chiuso e la pagina è scollegata.
 - `mpo config --web`: ogni provider si apre e si chiude; all'avvio sono chiusi e mostrano solo il titolo.
 - `mpo config --web`: accanto al modello scelto una card mostra la sua qualità su 100, dal rosso (0) al blu (100).
+- Guida: avvio di `mpo api` per altri PC, con e senza Tailscale.
 - Windows: Claude Code installato con npm non risulta più mancante in `mpo config --web`.
 
 ## 0.1.34

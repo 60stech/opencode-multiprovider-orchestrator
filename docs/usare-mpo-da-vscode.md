@@ -8,13 +8,33 @@ Sul PC dove girano OpenCode e MPO:
 
 ```bash
 mpo api                                # VS Code è sullo stesso PC
-mpo api --host <IP-LAN-di-questo-PC>   # VS Code è su un altro PC della rete
+mpo api --host <IP-Tailscale>          # VS Code è su un altro PC, con Tailscale
+mpo api --host <IP-LAN-di-questo-PC>   # VS Code è su un altro PC della rete, senza Tailscale
 ```
 
 - Al primo avvio compare la **chiave API**: copiala subito, non viene più mostrata. Se la perdi creane una nuova con `mpo api key`, riavvia l'API e aggiorna i client.
 - Lascia aperto il terminale. Se OpenCode si chiude, l'API lo riavvia.
 - Puoi avviarla da qualsiasi cartella che usi la configurazione MPO globale. In una cartella con una configurazione propria vale quella.
 - Il traffico non è cifrato: usala solo in una rete fidata o in VPN.
+
+### Da un altro PC: con o senza Tailscale
+
+| | Con Tailscale (consigliato) | Senza Tailscale |
+|---|---|---|
+| Trova l'indirizzo sul PC di MPO | `tailscale ip -4` (inizia con `100.`) | `ipconfig` in Windows, `hostname -I` in Linux |
+| Avvio | `mpo api --host <IP-Tailscale>` | `mpo api --host <IP-LAN>` |
+| Da dove funziona | ovunque, se entrambi i PC sono nella stessa rete Tailscale | solo dalla stessa rete |
+| Traffico | cifrato da Tailscale | **non cifrato**: solo in una rete fidata |
+
+Per averli entrambi: `mpo api --host 0.0.0.0 --allow-all-interfaces`. Ascolta su tutte le reti del PC, quindi non usarlo su reti pubbliche o su un server esposto a Internet.
+
+Verifica dall'altro PC (in Linux e macOS `curl` al posto di `curl.exe`):
+
+```powershell
+curl.exe http://<IP>:4318/health
+```
+
+Se non risponde, controlla che Tailscale sia connesso su entrambi i PC e che il firewall consenta la porta 4318.
 
 Nei passi seguenti `<IP>` è `127.0.0.1` sullo stesso PC, oppure l'indirizzo passato a `--host`.
 
@@ -225,7 +245,7 @@ Se Continue segnala una chiave errata, inserisci di nuovo la chiave MPO in `apiK
 |---|---|
 | `Chiave API MPO assente o errata` | inserisci di nuovo la chiave nel client |
 | `Percorso non disponibile` | controlla l'indirizzo: in Cline `/v1`, in Copilot `/v1/chat/completions` |
-| Nessuna risposta da un altro PC | avvia con `--host <IP>` e consenti la porta 4318 nel firewall, solo per la rete privata |
+| Nessuna risposta da un altro PC | avvia con `--host <IP>` (Tailscale o LAN), controlla che Tailscale sia connesso su entrambi e consenti la porta 4318 nel firewall, solo per la rete privata |
 | L'agente non trova i file | apri in VS Code la cartella del progetto |
 | Risposte lente | guarda quale modello ha risposto con `mpo costs` e cambia l'ordine con `mpo config` |
 | `La porta 4318 è già in uso` | l'API è già attiva, oppure usa `--port` |

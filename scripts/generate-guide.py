@@ -266,8 +266,9 @@ pages.append(p)
 p=Page("VS Code in modalità API")
 p.p("VS Code usa i modelli scelti da MPO, con catene e fallback. I file li modifica l'editor, sul PC dove lavori.")
 p.h("1. Avvia l'API")
-p.code(["mpo api                     # VS Code sullo stesso PC","mpo api --host <IP del PC>  # VS Code su un altro PC"])
+p.code(["mpo api                        # stesso PC","mpo api --host <IP-Tailscale>  # altri PC, con Tailscale","mpo api --host <IP-LAN>        # altri PC, senza Tailscale"])
 p.bullets([
+"IP-Tailscale: tailscale ip -4. IP-LAN: ipconfig (Linux: hostname -I).",
 "Al primo avvio compare la chiave API: copiala, non viene più mostrata. Nuova chiave: mpo api key.",
 "Lascia aperto il terminale: se OpenCode si chiude, l'API lo riavvia.",
 "Serve MPO 0.1.31 o successivo."])
@@ -276,7 +277,7 @@ p.bullets([
 "mpo/auto: consigliato, MPO sceglie il gruppo a ogni richiesta.",
 "mpo/coding, mpo/research, mpo/review: sempre Sviluppo, Analisi o Revisione.",
 "mpo/agent: OpenCode completo. Lavora sui file del PC di MPO e risponde solo a quel PC."])
-p.callout("Solo in una rete fidata", "Il traffico non è cifrato: usa l'API in casa, in ufficio o in VPN, mai aperta su Internet. Non condividere la chiave.")
+p.callout("Con o senza Tailscale", "Con Tailscale il traffico è cifrato e funziona anche fuori casa. Senza, non è cifrato: solo in una rete fidata, mai aperta su Internet.")
 pages.append(p)
 #17 copilot and cline
 p=Page("VS Code: Copilot e Cline")
