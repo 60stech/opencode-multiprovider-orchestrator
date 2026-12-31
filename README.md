@@ -170,6 +170,8 @@ La cartella da cui lo avvii è quella in cui lavora `mpo/agent` e ne decide la c
 
 **Cline, Continue e simili:** provider "OpenAI Compatible", URL `http://<IP>:4318/v1`, chiave MPO, modello `mpo/auto`.
 
+**Guida passo passo per VS Code:** [docs/usare-mpo-da-vscode.md](docs/usare-mpo-da-vscode.md).
+
 **Copilot in VS Code:** `Chat: Manage Language Models` → Add Models → Custom Endpoint, tipo Chat Completions, `id` `mpo/auto`, `url` `http://<IP>:4318/v1/chat/completions` (completo), `toolCalling` `true`, `vision` `false`. Vale per la chat, non per i suggerimenti mentre scrivi.
 
 **OpenCode su un altro PC** (`opencode.json`, chiave nella variabile `MPO_API_KEY`):

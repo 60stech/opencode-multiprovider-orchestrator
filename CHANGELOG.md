@@ -12,6 +12,7 @@
 - API: il terminale mostra da cosa è composto l'ingresso di ogni richiesta (istruzioni, strumenti, conversazione, risultati) e gli strumenti più pesanti, senza registrarne il contenuto.
 - `mpo api stats`: token usati dai client negli ultimi giorni, per gruppo e per parte, con gli strumenti più pesanti e quelli mai usati.
 - API: `mpo costs`, `mpo usage` e `mpo stats` scritti nella chat del client mostrano costi, crediti e token senza chiamare modelli.
+- Documentazione: guida per VS Code (`docs/usare-mpo-da-vscode.md`) e quattro nuove pagine nella guida PDF, su più account, API, Copilot e Cline.
 
 ## 0.1.30
 - Dopo il salvataggio (Web o CLI) e dopo `mpo rollback` OpenCode viene ricaricato da solo: la configurazione è subito attiva e le sessioni al lavoro continuano. Se la ricarica non riesce, il file resta salvato e MPO mostra il comando manuale. `--no-reload` la evita dalla CLI.

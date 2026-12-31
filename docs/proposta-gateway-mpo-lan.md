@@ -10,12 +10,13 @@ Prodotto: MultiProvider Orchestrator by 60s Tech
 >
 > | Argomento | Prima versione |
 > |---|---|
-> | Modelli | `mpo/agent` (OpenCode completo, solo per programmi dello stesso PC: dalla rete è bloccato), `mpo/coding`, `mpo/research`, `mpo/review` (solo il modello: strumenti e file sono del client) |
+> | Modelli | `mpo/agent` (OpenCode completo, solo per programmi dello stesso PC: dalla rete è bloccato), `mpo/auto` (sceglie il gruppo a ogni richiesta), `mpo/coding`, `mpo/research`, `mpo/review` (solo il modello: strumenti e file sono del client) |
 > | Provider | tutti quelli collegati a OpenCode; nessuna chiave da configurare a parte |
 > | Fallback e pause | quelli già attivi in OpenCode, uguali per API e uso normale |
 > | OpenCode chiuso | `mpo api` lo avvia e, se si chiude, lo riavvia |
 > | Sessioni | una per ogni chat del client con `mpo/agent`; una per richiesta con gli altri modelli |
 > | Chiave | unica, in `~/.mpo/api.json` solo come impronta SHA-256, non nella configurazione |
+> | Statistiche | `mpo api stats`; dalla chat `mpo costs`, `mpo usage`, `mpo stats`. Solo conteggi e nomi degli strumenti |
 > | Azioni con conferma | rifiutate; `--auto-approve` le consente |
 > | Non ancora presenti | autocomplete/FIM, immagini, `response_format`, `tool_choice` obbligatorio, budget in dollari, limiti al minuto, pannello Web, HTTPS |
 >
