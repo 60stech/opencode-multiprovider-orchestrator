@@ -56,3 +56,12 @@ test("one row per account, named only when there are several; main meter is the 
   assert.deepEqual(providers.map(p => p.label), ["OpenRouter (personale)", "OpenRouter (lavoro)"]);
   assert.equal(mainMeter(providers[0]).label, "Modelli gratuiti, oggi"); assert.equal(mainMeter({ meters: [] }), null);
 });
+test("an account connected or removed shows up at once, even with recent rows in the cache", async () => {
+  let list = [{ id: "a", label: "uno" }], calls = 0;
+  const integration = { get: async ({ integrationID }) => ({ data: { connections: integrationID === "openrouter" ? list : [] } }), connection: { resolve: async c => ({ type: "key", key: c.id }) } };
+  const read = createUsageReader({ integration, now: () => NOW, fetchImpl: async () => { calls++; return { ok: true, json: async () => ({ data: { limit: 10, limit_remaining: 8 } }) }; } });
+  assert.equal((await read()).providers.length, 1); await read(); assert.equal(calls, 1);
+  list = [...list, { id: "b", label: "due" }];
+  assert.deepEqual((await read()).providers.map(p => p.account), ["uno", "due"]); await read(); assert.equal(calls, 3);
+  list = [list[1]]; assert.equal((await read()).providers.length, 1);
+});

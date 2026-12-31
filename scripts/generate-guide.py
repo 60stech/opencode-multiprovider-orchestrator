@@ -234,39 +234,130 @@ p.p("Se il modello di un agente MPO fallisce, la stessa richiesta continua con i
 p.h("Quando scatta")
 p.bullets(["Troppe richieste (429).","Crediti o quota esauriti (402).","Accesso non valido o modello non disponibile.","Errore del provider o nessuna risposta."])
 p.h("Come si comporta")
-p.bullets(["Il modello fallito riposa 5 minuti, poi torna primo.","Max fallback limita i cambi per ogni richiesta.","Un avviso dice quale modello è cambiato e perché.","In fondo resta il modello scelto in OpenCode."])
+p.bullets(["Il modello fallito riposa 5 minuti, poi torna primo.","Per ogni modello scegli quanti tentativi fare.","Un avviso dice quale modello è cambiato e perché.","In fondo resta il modello scelto in OpenCode."])
 p.callout("Quando non scatta", "Contenuto rifiutato, richiesta non valida o contesto pieno: di solito cambiare modello non basta. Vale solo per gli agenti MPO, non per una sessione con MPO spento.")
 p.image("guide-images/web-06-dashboard-stato-fallback.png", "In OpenCode: modelli al lavoro, crediti e cambi.", 270)
 pages.append(p)
 #14 commands
 p=Page("Comandi da terminale")
-p.code(["mpo setup     # primo setup guidato","mpo config    # scelta CLI/Web","mpo doctor    # controlla configurazione e modelli","mpo test      # test fallback simulato","mpo rollback  # ripristina backup"])
+p.code(["mpo setup     # primo setup guidato","mpo config    # scelta CLI/Web","mpo doctor    # controlla configurazione e modelli","mpo test      # test fallback simulato","mpo api       # usa MPO da VS Code e altri client","mpo rollback  # ripristina backup"])
 p.p("Se non hai la CLI globale, sostituisci mpo con:")
 p.code("npx @60stech/opencode-multiprovider-orchestrator <comando>")
 p.h("Uso quotidiano")
 p.bullets(["Nel progetto apri OpenCode normalmente: opencode.","Controlla plugin: opencode plugin list.","Dopo il salvataggio OpenCode si ricarica da solo.","Prova reale dei modelli: mpo doctor --test-models (consuma pochi token).","Se qualcosa non torna: mpo doctor, poi mpo rollback."])
 p.image("guide-images/cli-06-doctor-test-opencode.png", max_h=260)
 pages.append(p)
-#15 example
+#15 several accounts
+p=Page("Più account dello stesso provider")
+p.p("Se in OpenCode colleghi due account dello stesso provider, per esempio Copilot, MPO li mostra entrambi con i rispettivi crediti.")
+p.h("Account automatico")
+p.bullets([
+"Nella pagina Web il provider ha la casella Account automatico, già attiva.",
+"Nei task scegli il provider una volta sola.",
+"MPO usa prima l'account attivo e, se si ferma, passa all'altro.",
+"Se togli la spunta, scegli tu l'account in ogni riga."])
+p.p("Il passaggio da un account all'altro parte solo dopo la tua conferma, che la pagina chiede al salvataggio. Per ritirarla premi Non passare ad altri account e salva.")
+p.callout("Leggi le condizioni del provider", "Alcuni provider vietano di usare più account per superare i limiti: rischi la sospensione degli account. La scelta e la responsabilità sono tue.")
+p.h("Nella barra di stato")
+p.p("Una riga per account. Se ne colleghi, rinomini o togli uno, le righe si aggiornano da sole.")
+p.muted("L'account attivo vale per tutte le sessioni di OpenCode, anche quelle con MPO spento.")
+pages.append(p)
+#16 api
+p=Page("VS Code in modalità API")
+p.p("VS Code usa i modelli scelti da MPO, con catene e fallback. I file li modifica l'editor, sul PC dove lavori.")
+p.h("1. Avvia l'API")
+p.code(["mpo api                     # VS Code sullo stesso PC","mpo api --host <IP del PC>  # VS Code su un altro PC"])
+p.bullets([
+"Al primo avvio compare la chiave API: copiala, non viene più mostrata. Nuova chiave: mpo api key.",
+"Lascia aperto il terminale: se OpenCode si chiude, l'API lo riavvia.",
+"Serve MPO 0.1.31 o successivo."])
+p.h("2. Scegli il modello")
+p.bullets([
+"mpo/auto: consigliato, MPO sceglie il gruppo a ogni richiesta.",
+"mpo/coding, mpo/research, mpo/review: sempre Sviluppo, Analisi o Revisione.",
+"mpo/agent: OpenCode completo. Lavora sui file del PC di MPO e risponde solo a quel PC."])
+p.callout("Solo in una rete fidata", "Il traffico non è cifrato: usa l'API in casa, in ufficio o in VPN, mai aperta su Internet. Non condividere la chiave.")
+pages.append(p)
+#17 copilot and cline
+p=Page("VS Code: Copilot e Cline")
+p.h("Copilot")
+p.bullets([
+"Ctrl+Shift+P, poi Chat: Manage Language Models.",
+"Add Models, Custom Endpoint, tipo Chat Completions.",
+"Inserisci la chiave MPO e compila il modello:"])
+p.code(['"id": "mpo/auto",','"name": "MPO Auto",','"url": "http://<IP>:4318/v1/chat/completions",','"toolCalling": true,','"vision": false,','"maxInputTokens": 128000,','"maxOutputTokens": 16000'])
+p.p("Salva e scegli MPO Auto nella chat. Lo stesso indirizzo vale per chat e modalità Agent.")
+p.h("Cline")
+p.code(["API Provider  OpenAI Compatible","Base URL      http://<IP>:4318/v1","API Key       la chiave MPO","Model ID      mpo/auto"])
+p.p("<IP> è 127.0.0.1 sullo stesso PC, altrimenti quello usato con --host. Su ogni PC inserisci di nuovo la chiave.")
+p.muted("Provato con VS Code 1.151. Per i suggerimenti mentre scrivi serve Continue: vedi le pagine 19 e 20.")
+pages.append(p)
+#18 daily use in VS Code
+p=Page("VS Code: prova, costi e problemi")
+p.h("Prova")
+p.code(["Spiegami questa cartella       → mpo/research","Crea ciao.txt con scritto ciao → mpo/coding","Controlla il file ciao.txt     → mpo/review"])
+p.p("La scelta compare nel terminale dell'API.")
+p.h("Costi e crediti dalla chat")
+p.code(["mpo costs   # costi per gruppo e modello","mpo usage   # crediti rimasti per account","mpo stats   # token inviati e strumenti mai usati"])
+p.p("Scrivi solo il comando: risponde MPO, senza chiamare modelli. mpo costs 7 mostra gli ultimi 7 giorni.")
+p.h("Se qualcosa non va")
+p.bullets([
+"Percorso non disponibile: in Cline l'indirizzo finisce con /v1, in Copilot con /v1/chat/completions.",
+"Un altro PC non si collega: usa --host e apri la porta 4318 nel firewall, solo per la rete privata.",
+"File non trovati: apri la cartella del progetto in VS Code.",
+"Troppi token: togli gli strumenti che non usi."])
+pages.append(p)
+#19 autocomplete setup
+p=Page("Suggerimenti mentre scrivi: configurazione")
+p.p("Copilot non permette di usare MPO per i suggerimenti. Serve l'estensione Continue, che convive con la chat di Copilot.")
+p.h("1. Scegli i modelli in MPO")
+p.bullets([
+"Con mpo config --web apri il gruppo Autocompletamento.",
+"Premi Solo per questo gruppo, poi Usa questi modelli, e salva."])
+p.h("2. Installa Continue e apri il suo file")
+p.p("In VS Code premi Ctrl+Shift+X, cerca questo ID esatto, installa e apri una volta il pannello. Poi Ctrl+Shift+P, File: Open File.")
+p.code(["ID:   Continue.continue", "File: " + r"C:\Users\<utente>\.continue\config.yaml"])
+p.h("3. Inserisci il modello")
+p.code(["models:","  - name: MPO Autocomplete","    provider: mistral","    model: mpo/autocomplete","    apiBase: http://<IP>:4318/v1","    apiKey: LA_CHIAVE_MPO","    roles: [autocomplete]","    autocompleteOptions: { modelTimeout: 1000 }"])
+p.muted("mistral è solo il formato: la chiave è quella di MPO. Richiede MPO 0.1.32.")
+pages.append(p)
+#20 autocomplete check
+p=Page("Suggerimenti mentre scrivi: verifica")
+p.bullets([
+"Salva il file ed esegui Developer: Reload Window.",
+"In Continue, sezione Models, Autocomplete deve indicare MPO Autocomplete. Chat ed Edit vuoti sono normali.",
+"Se sono attivi, spegni i suggerimenti di Copilot."])
+p.h("Prova")
+p.p("In un file di codice salvato scrivi l'inizio di una funzione, vai a capo e aspetta un secondo. Tab accetta il testo in grigio, Esc lo ignora.")
+p.p("Nel terminale di mpo api compare una riga per richiesta:")
+p.code(["mpo/autocomplete 617ms 713 token"])
+p.h("Se non compare nulla")
+p.bullets([
+"Nessuna riga: esegui Toggle Autocomplete Enabled.",
+"In pausa 30 secondi: errore dei modelli, spesso credito finito.",
+"Modello troppo lento: metti per primo uno più veloce."])
+p.callout("Attenzione ai costi", "Ogni pausa mentre scrivi è una richiesta. Con claude-haiku-5.5 calcola 10-20 centesimi di dollaro ogni 1.000. mpo costs li mostra a parte.")
+pages.append(p)
+#21 example
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
 p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","Scrivi /mpo on nella sessione."])
 p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.")
 pages.append(p)
-#16 limits checklist
+#22 limits checklist
 p=Page("Limiti onesti e checklist")
 p.h("Che cosa sapere")
 p.bullets([
 "Fallback provato in OpenCode 2.7 con un errore 429 reale; gli altri errori sono stati simulati.",
-"Il budget in dollari vale solo nella simulazione: in OpenCode non blocca la spesa.",
+"MPO non blocca la spesa: usa i limiti di credito del provider.",
 "I benchmark non misurano il tuo progetto: prova i modelli prima di fidarti.",
 "Copilot auto non ha prezzo né punteggio: GitHub sceglie il modello.",
 "I crediti Copilot vengono da un indirizzo non documentato da GitHub e potrebbero sparire."])
 p.h("Checklist primo test sicuro")
 p.bullets(["Progetto separato, non produzione.","Provider collegati con /connect o signin ufficiale.","Nessuna chiave incollata nel plugin.","Diff letto prima della conferma.","mpo doctor eseguito.","Rollback provato o backup individuato."])
-p.callout("Termini e piani", "Usa solo account, piani e API secondo le regole dei provider. Niente account multipli per aggirare limiti, niente token riusati, niente bypass.")
-p.muted(f"MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v{VERSION} beta · 30/12/2026")
+p.callout("Termini e piani", "Usa solo account, piani e API secondo le regole dei provider. Con più account verifica che le condizioni lo permettano. Niente token riusati, niente bypass.")
+p.muted(f"MultiProvider Orchestrator by 60s Tech · 60stech.it · Guida v{VERSION} beta · 31/12/2026")
 pages.append(p)
 
 for i,p in enumerate(pages,1):

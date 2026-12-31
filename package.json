@@ -14,7 +14,7 @@
     "mpo": "node bin/mpo.mjs"
   },
   "type": "module",
-  "version": "0.1.30",
+  "version": "0.1.32",
   "bin": {
     "mpo": "bin/mpo.mjs",
     "opencode-multiprovider-orchestrator": "bin/mpo.mjs"
@@ -53,6 +53,7 @@
     "LICENSE"
   ],
   "dependencies": {
+    "@opencode/client": "2.7.0",
     "@opencode/plugin": "2.7.0"
   },
   "exports": {

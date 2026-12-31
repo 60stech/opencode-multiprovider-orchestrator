@@ -2,7 +2,7 @@
 
 ## Due orchestatori distinti
 1. **Agente LLM orchestratore** (`.opencode/agents/orchestrator.md`): capisce la richiesta, propone classificazione/piano in linguaggio naturale. Non è deterministico.
-2. **Runtime deterministico plugin** (`src/orchestrator.mjs`): riceve azioni/richieste dalla CLI, classifica, costruisce piano di delega, invia compiti agli agenti secondo cascata provider/modello, gestisce fallback/retry/cooldown/budget, raccoglie risposte strutturate, verifica test/conflitti, sintetizza/merge, report finale. Le decisioni di routing e sicurezza stanno qui, non nel prompt.
+2. **Runtime deterministico plugin** (`src/orchestrator.mjs`): riceve azioni/richieste dalla CLI, classifica, costruisce piano di delega, invia compiti agli agenti secondo cascata provider/modello, gestisce fallback/retry/cooldown, raccoglie risposte strutturate, verifica test/conflitti, sintetizza/merge, report finale. Le decisioni di routing e sicurezza stanno qui, non nel prompt.
 
 ## Flusso
 ```text

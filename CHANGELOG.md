@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.32
+- API: autocompletamento mentre scrivi con `mpo/autocomplete`, per Continue e programmi simili (`/v1/fim/completions` e `/v1/completions`). Nuovo gruppo facoltativo **Autocompletamento** con la propria catena; il pulsante dei suggerimenti propone solo modelli di cui è stata misurata la velocità.
+- API: una richiesta annullata mentre OpenCode la preparava ora viene fermata.
+- Statistiche API: il salvataggio non fallisce più se in Windows un altro programma ha il file aperto.
+
+## 0.1.31
+- `mpo api`: espone l'OpenCode in esecuzione come API OpenAI-compatibile, per usare i modelli scelti da MPO da VS Code, da un altro PC o da altri client. `mpo/coding`, `mpo/research` e `mpo/review` lasciano strumenti e file al client; `mpo/agent` fa lavorare gli agenti su questo PC e risponde solo a programmi di questo PC, mai alla rete. Chiave obbligatoria, solo questo PC salvo `--host`. Avvia OpenCode se non è attivo e lo riavvia se si chiude; ogni nuova chat del client ha una propria sessione.
+- Crediti: collegando, togliendo o cambiando un account la barra di stato si aggiorna subito, senza riavviare OpenCode. Con più account dello stesso provider gli avvisi di soglia sono separati.
+- Più account dello stesso provider con un provider solo: con **Account automatico** (predefinito) MPO passa da solo all'account successivo quando uno fallisce; senza, ogni riga dei task indica il suo account. Il passaggio tra account resta spento finché non si conferma l'avviso sul rischio di sospensione (`policy.accountFallback`). Le configurazioni con una copia del provider per account vengono unite all'apertura della pagina. Le righe duplicate, prima ignorate in silenzio, ora vengono segnalate.
+- MPO prova sempre tutta la cascata: tolto "Max fallback", che poteva escludere in silenzio le ultime righe. I valori già salvati vengono ignorati.
+- Per ogni modello della cascata si sceglie quanti tentativi fare prima di passare al successivo (predefinito: 1, da 1 a 5). Si riprova solo per errori passeggeri e attese fino a 30 secondi.
+- Tolto il budget in dollari da pagina Web, `mpo setup` e guida: non limitava la spesa in OpenCode.
+- API: nuovo modello `mpo/auto`, che sceglie il gruppo (Sviluppo, Analisi o Revisione) in base a ogni richiesta, senza costi in più.
+- API: se un modello rifiuta un parametro inviato dal client (Copilot in VS Code manda `temperature`), MPO lo toglie e ripete la richiesta invece di fallire.
+- API: il terminale mostra da cosa è composto l'ingresso di ogni richiesta (istruzioni, strumenti, conversazione, risultati) e gli strumenti più pesanti, senza registrarne il contenuto.
+- `mpo api stats`: token usati dai client negli ultimi giorni, per gruppo e per parte, con gli strumenti più pesanti e quelli mai usati.
+- API: `mpo costs`, `mpo usage` e `mpo stats` scritti nella chat del client mostrano costi, crediti e token senza chiamare modelli.
+- Documentazione: guida per VS Code (`docs/usare-mpo-da-vscode.md`) e quattro nuove pagine nella guida PDF, su più account, API, Copilot e Cline.
+- Pagina Web: il rischio di usare più account resta visibile nella sezione del provider, con un pulsante per ritirare il consenso.
+
 ## 0.1.30
 - Dopo il salvataggio (Web o CLI) e dopo `mpo rollback` OpenCode viene ricaricato da solo: la configurazione è subito attiva e le sessioni al lavoro continuano. Se la ricarica non riesce, il file resta salvato e MPO mostra il comando manuale. `--no-reload` la evita dalla CLI.
 - Guida: tutte le immagini di CLI e Web ridisegnate sui testi attuali, nello stile originale.

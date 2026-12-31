@@ -1,6 +1,6 @@
 // Deterministic orchestrator runtime (plugin side).
 // The LLM "orchestrator agent" may propose/classify, but THIS runtime owns:
-// routing, cascade/fallback, budgets, state, verification gates and merge. No prompt/code in logs.
+// routing, cascade/fallback, state, verification gates and merge. No prompt/code in logs.
 import { agentFor, cascadeFor, executeCascade, CooldownStore, sanitizeEvent } from "./core.mjs";
 import { switchToAccount } from "./accounts.mjs";
 import { opencodeCommand } from "./opencode-command.mjs";
@@ -78,14 +78,13 @@ export async function runOrchestration({ id = `task-${Date.now()}`, request, kin
   const cooldown = new CooldownStore();
   const events = [], steps = [];
   let spentUsd = 0;
-  const mergedPolicy = { maxFallbacks: config.policy?.maxFallbacks ?? 2, budgetUsd: config.policy?.budgetUsd, ...policy };
 
   async function runStep({ agent, taskType }) {
     const cascade = cascadeFor(config, taskType);
     if (!cascade.length) return { agent, taskType, status: "blocked", summary: `Nessuna cascata configurata per ${taskType}`, filesChanged: [], tests: [], findings: [] };
     const context = steps.map(s => ({ agent: s.agent, summary: s.summary, filesChanged: s.filesChanged || [] }));
     const out = await executeCascade({
-      task: taskType, cascade, policy: { ...mergedPolicy, budgetUsd: mergedPolicy.budgetUsd == null ? undefined : mergedPolicy.budgetUsd - spentUsd },
+      task: taskType, cascade,
       cooldown, log: events,
       runner: async (entry) => {
         const instance = (config.providers || []).find(p => p.instanceId === entry.providerInstanceId);

@@ -19,7 +19,7 @@ Rigenerazione: `python3 generate-guide-images.py`
 *Didascalia: I modelli vengono letti dal provider/account. (*) è il consigliato; Invio lascia scegliere al preset. Nomi dimostrativi.*
 
 ### CLI 4 — Preset e catene proposte
-![Wizard CLI con preset, budget e una catena per ognuno dei quattro gruppi](cli-04-preset-cascate-proposte.png)
+![Wizard CLI con preset e una catena per ognuno dei quattro gruppi](cli-04-preset-cascate-proposte.png)
 *Didascalia: Il wizard propone una catena per gruppo; la revisione parte da un provider diverso da quello dello sviluppo.*
 
 ### CLI 5 — Conferma, backup e ricarica
@@ -53,8 +53,8 @@ Rigenerazione: `python3 generate-guide-images.py`
 *Didascalia: Ordini la catena del gruppo con le frecce. In fondo c'è sempre il modello scelto in OpenCode.*
 
 ### Web 5 — Verifica e salvataggio
-![Interfaccia Web con protezioni, ambito, salvataggio e conferma](web-05-budget-reviewer-salvataggio.png)
-*Didascalia: Scegli se la configurazione è globale o di progetto; dopo il salvataggio è già attiva. Il budget vale solo nella simulazione.*
+![Interfaccia Web con protezioni, ambito, salvataggio e conferma](web-05-protezioni-salvataggio.png)
+*Didascalia: Scegli se la configurazione è globale o di progetto; dopo il salvataggio è già attiva.*
 
 ### Web 6 — Stato e fallback in OpenCode
 ![OpenCode con MPO attivo, crediti per account e cambi di modello](web-06-dashboard-stato-fallback.png)

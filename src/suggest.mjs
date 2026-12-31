@@ -1,6 +1,17 @@
 // Suggested cascades: the best models of the configured providers, at least one from each.
 import { modelFamily, rankModels } from "./pricing.mjs";
 
+// While typing only speed makes a model usable, and nobody publishes it: these were measured through MPO
+// (typical answer within about a second), in order of correct completions.
+const COMPLETION_MODELS = [/claude-haiku-5[.-]5(?!\d)/, /mistral-5-flash/, /gpt-6-luna(?!-pro)/];
+export function suggestCompletion({ providers, count }) {
+  const found = COMPLETION_MODELS.flatMap((known) => providers.flatMap((p) => {
+    const model = p.models.filter((m) => known.test(m.id) && !m.id.startsWith("~")).sort((a, b) => a.id.length - b.id.length)[0];
+    return model ? [{ providerInstanceId: p.instanceId, modelId: model.id, maxAttempts: 1, cooldownSec: 300 }] : [];
+  }));
+  return { entries: found.slice(0, count), leftOut: [] };
+}
+
 /**
  * providers: [{ instanceId, priority?, models }]. Order: the best model of each provider first,
  * so a provider that is down costs one step only, then the best of the others up to `count`.
@@ -31,7 +42,7 @@ export function suggestTasks({ providers, tasks, count, weight = 50, reviewerDif
   const result = {}, leftOut = new Set();
   for (const task of [...tasks].sort((a, b) => (a === "review") - (b === "review"))) {
     const coder = result.implementation?.[0]?.providerInstanceId ?? coderProvider;
-    const s = suggestCascade({ providers, task, count, weight, avoidFirst: task === "review" && reviewerDifferentFromCoder ? coder : null });
+    const s = task === "autocomplete" ? suggestCompletion({ providers, count }) : suggestCascade({ providers, task, count, weight, avoidFirst: task === "review" && reviewerDifferentFromCoder ? coder : null });
     if (s.entries.length) result[task] = s.entries;
     s.leftOut.forEach((id) => leftOut.add(id));
   }

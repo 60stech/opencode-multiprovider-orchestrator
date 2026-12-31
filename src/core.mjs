@@ -30,9 +30,12 @@ export const TASK_GROUPS = [
   { id: "implementation", label: "Sviluppo", about: "codice, errori, test, documentazione", tasks: ["implementation", "debugging", "testing", "documentation"] },
   { id: "review", label: "Revisione", about: "controllo indipendente", tasks: ["review"] },
 ];
+/** Suggestions while typing, only through the API. Optional and apart: without models it has no agent, and it is never delegated to. */
+export const COMPLETION_GROUP = { id: "autocomplete", label: "Autocompletamento", about: "suggerimenti mentre scrivi, via API (facoltativo)", tasks: ["autocomplete"] };
+const ALL_GROUPS = [...TASK_GROUPS, COMPLETION_GROUP];
 const TASK_NAMES = { planning: "Piani", debugging: "Errori", testing: "Test", documentation: "Documentazione" };
-export const groupOf = (task) => TASK_GROUPS.find((g) => g.tasks.includes(task)) || null;
-export const taskLabel = (task) => TASK_NAMES[task] || TASK_GROUPS.find((g) => g.id === task)?.label || task;
+export const groupOf = (task) => ALL_GROUPS.find((g) => g.tasks.includes(task)) || null;
+export const taskLabel = (task) => TASK_NAMES[task] || ALL_GROUPS.find((g) => g.id === task)?.label || task;
 const chainKey = (cascade) => (cascade || []).filter((e) => !e.automaticFinalFallback).map((e) => `${e.providerInstanceId}/${e.modelId}`).join(" > ");
 /** A task has its own agent only when its cascade differs from the one of its group. */
 export function isCustomTask(config, task) {
@@ -93,6 +96,7 @@ export function validateConfig(config) {
     ids.add(p.instanceId);
     if (!definitionById(p.definitionId)) errors.push(`Tipo di provider sconosciuto: ${p.definitionId}`);
     if (p.accountLabel != null && (typeof p.accountLabel !== "string" || !p.accountLabel.trim() || p.accountLabel.length > 80)) errors.push(`Etichetta account vuota o troppo lunga: ${p.instanceId}`);
+    if (p.accountAuto != null && typeof p.accountAuto !== "boolean") errors.push(`accountAuto deve essere true o false: ${p.instanceId}`);
     if (p.envVar && !ENV_NAME.test(p.envVar)) errors.push(`Per la API key indica solo il NOME della variabile, non il valore: ${p.instanceId}`);
     if (p.baseURL && !/^https?:\/\//.test(p.baseURL)) errors.push(`L'indirizzo deve iniziare con http:// o https://: ${p.instanceId}`);
     if (p.definitionId === "ollama-cloud") {
@@ -106,11 +110,12 @@ export function validateConfig(config) {
     if (!Array.isArray(cascade) || !cascade.length) { errors.push(`${taskLabel(task)}: nessun modello, aggiungi almeno una riga`); continue; }
     cascade.forEach((e, i) => {
       if (!ids.has(e.providerInstanceId)) errors.push(`${taskLabel(task)}, riga ${i + 1}: provider inesistente ${e.providerInstanceId}`);
+      if (e.account != null && (typeof e.account !== "string" || !e.account.trim() || e.account.length > 80)) errors.push(`${taskLabel(task)}, riga ${i + 1}: account non valido`);
       if (!e.modelId) errors.push(`${taskLabel(task)}, riga ${i + 1}: scegli un modello`);
       if (e.maxAttempts != null && (!Number.isInteger(e.maxAttempts) || e.maxAttempts < 1 || e.maxAttempts > 5)) errors.push(`${taskLabel(task)}, riga ${i + 1}: i tentativi devono essere da 1 a 5`);
-      if (e.budgetUsd != null && e.budgetUsd < 0) errors.push(`${taskLabel(task)}, riga ${i + 1}: il budget non può essere negativo`);
     });
   }
+  if (Array.isArray(tasks.autocomplete) && tasks.autocomplete.some(isSessionModel)) errors.push("Autocompletamento: scegli un modello preciso, non quello della sessione");
   if (config.policy?.reviewerDifferentFromCoder) {
     const coder = tasks.implementation?.[0]?.providerInstanceId;
     const review = tasks.review || [];
@@ -124,11 +129,21 @@ export function validateConfig(config) {
     const { warn = 70, high = 90 } = usage;
     if (![warn, high].every(Number.isFinite) || warn <= 0 || warn >= high || high > 100) errors.push("Soglie dei crediti non valide: servono due numeri crescenti tra 1 e 100 (warn, high)");
   }
+  const accounts = config.policy?.accountFallback;
+  if (accounts != null && typeof accounts !== "boolean") errors.push("accountFallback deve essere true o false");
+  for (const [task, cascade] of Object.entries(tasks)) {
+    const seen = new Map();
+    (Array.isArray(cascade) ? cascade : []).forEach((e, i) => {
+      const ref = modelRefFor(config, e); if (!ref) return;
+      const key = `${ref.providerID}/${ref.id}/${allowedAccount(config, e) ?? ""}`;
+      if (seen.has(key)) warnings.push(`${taskLabel(task)}: le righe ${seen.get(key)} e ${i + 1} usano lo stesso modello con lo stesso account, la seconda viene ignorata${accountFor(config, e) && !allowedAccount(config, e) ? " (il passaggio tra account non è attivo)" : ""}`);
+      else seen.set(key, i + 1);
+    });
+  }
   const wanted = config.policy?.modelsPerTask;
   if (wanted != null && (!Number.isInteger(wanted) || wanted < 1 || wanted > 10)) errors.push("I modelli da suggerire devono essere da 1 a 10");
   const weight = config.policy?.qualityWeight;
   if (weight != null && (!Number.isFinite(weight) || weight < 0 || weight > 100)) errors.push("Il peso della qualità deve essere da 0 a 100");
-  if (config.policy?.maxFallbacks != null && config.policy.maxFallbacks > 5) warnings.push("Più di 5 fallback possono aumentare costi e tempi");
   return { ok: errors.length === 0, errors, warnings };
 }
 
@@ -161,13 +176,11 @@ export function sanitizeEvent(event) {
 
 /**
  * Execute a cascade. runner(entry, attempt) -> {costUsd?, result?} or throws {status,message,retryAfterMs?}
- * Budget: policy.budgetUsd total; entry.estimatedCostUsd checked before attempt; entry.budgetUsd caps that entry.
+ * Every row is tried, in order, until one answers.
  */
-export async function executeCascade({ task, cascade, runner, policy = {}, cooldown = new CooldownStore(), now = () => Date.now(), log = [] }) {
-  const maxFallbacks = policy.maxFallbacks ?? 2;
-  const entries = cascade.slice(0, 1 + maxFallbacks);
+export async function executeCascade({ task, cascade, runner, cooldown = new CooldownStore(), now = () => Date.now(), log = [] }) {
+  const entries = cascade;
   let spent = 0;
-  const budget = policy.budgetUsd ?? Infinity;
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (cooldown.isCooling(entry.providerInstanceId, entry.modelId, now())) {
@@ -175,10 +188,6 @@ export async function executeCascade({ task, cascade, runner, policy = {}, coold
       continue;
     }
     const est = entry.estimatedCostUsd ?? 0;
-    if (spent + est > budget || (entry.budgetUsd != null && est > entry.budgetUsd)) {
-      log.push(sanitizeEvent({ type: "skip_budget", task, provider: entry.providerInstanceId, model: entry.modelId, estimatedCostUsd: est, spentUsd: spent, budgetUsd: budget === Infinity ? null : budget }));
-      continue;
-    }
     const attempts = entry.maxAttempts ?? 1;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
@@ -202,13 +211,10 @@ export async function executeCascade({ task, cascade, runner, policy = {}, coold
   return { ok: false, reason: "cascade_exhausted", spentUsd: spent, log };
 }
 
-export function resolveCascade(config, task, { cooldown = new CooldownStore(), now = Date.now(), spentUsd = 0 } = {}) {
-  const cascade = cascadeFor(config, task);
-  const maxEntries = 1 + (config.policy?.maxFallbacks ?? 2);
-  return cascade.slice(0, maxEntries).map(entry => ({
+export function resolveCascade(config, task, { cooldown = new CooldownStore(), now = Date.now() } = {}) {
+  return cascadeFor(config, task).map(entry => ({
     ...entry,
     cooling: cooldown.isCooling(entry.providerInstanceId, entry.modelId, now),
-    overBudget: spentUsd + (entry.estimatedCostUsd ?? 0) > (config.policy?.budgetUsd ?? Infinity),
   }));
 }
 
@@ -229,9 +235,10 @@ const AGENTS = [
   ["tester", "subagent", "testing", "eseguire test", "Esegui test mirati e regressione, riporta esiti esatti. Non modificare il codice se non è richiesto.", [["edit","*","deny"],["shell","*","ask"]]],
   ["docs", "subagent", "documentation", "scrivere documentazione", "README/guide/changelog. Modifica solo documentazione.", [["edit","*.md","allow"],["shell","*","deny"]]],
   ["reviewer", "subagent", "review", "revisione indipendente", "Review indipendente: correttezza, sicurezza, regressioni. Sola lettura, findings per severità con file/linea.", READ_ONLY],
+  ["completer", "subagent", "autocomplete", "completare il codice mentre si scrive", "Completa il codice nel punto indicato, senza spiegazioni.", READ_ONLY],
   ["fallback-opencode", "subagent", "orchestration", "solo se gli altri agenti falliscono", "Fallback finale OpenCode: esegui il task con modello sessione corrente quando provider precedenti falliscono.", [["edit","*","ask"],["shell","*","ask"]]],
 ];
-const ORCHESTRATOR_PROMPT = (delegations) => `Capisci la richiesta, delega ai subagenti, controlla budget e risultati, sintetizza. Per una lettura semplice (pochi file già noti o una sola ricerca) fai da solo con read, glob e grep: delegare costa un contesto nuovo. Tutto il resto va delegato: ogni agente usa il modello scelto dall'utente per quel lavoro. Deleghe:
+const ORCHESTRATOR_PROMPT = (delegations) => `Capisci la richiesta, delega ai subagenti, controlla i risultati, sintetizza. Per una lettura semplice (pochi file già noti o una sola ricerca) fai da solo con read, glob e grep: delegare costa un contesto nuovo. Tutto il resto va delegato: ogni agente usa il modello scelto dall'utente per quel lavoro. Deleghe:
 ${delegations}
 Affida un lavoro intero a un solo agente (per esempio codice, test e correzioni insieme) invece di dividerlo, e passagli file, vincoli e risultati già noti. Usa solo questi agenti, mai explore o general. Il passaggio al modello successivo è automatico: se un subagente fallisce comunque, affida il compito una sola volta a fallback-opencode, poi riferisci l'errore. Non modificare file direttamente.`;
 /** The agent that does a task: its own when customised, otherwise the one of its group. */
@@ -254,6 +261,73 @@ export function modelRefFor(config, entry) {
   const access = def.accessMethods?.find(a => a.id === provider.accessMethod);
   return { providerID: access?.opencodeProviderId || def.opencodeProviderId, id: entry.modelId };
 }
+const providerOf = (config, entry) => (config?.providers || []).find((p) => p.instanceId === entry?.providerInstanceId);
+const openCodeId = (p) => definitionById(p?.definitionId)?.opencodeProviderId;
+/** Automatic choice among the accounts connected in OpenCode: the default. Otherwise each row names its own. */
+export const isAutoAccount = (p) => !!openCodeId(p) && p.accountAuto !== false && !p.accountLabel;
+/** Account a row names, or null = automatic, or the one active in OpenCode. Two copies of a provider with a label each are the older way to say it. */
+export function accountFor(config, entry) {
+  const own = providerOf(config, entry), id = openCodeId(own);
+  if (!id) return null;
+  if (own.accountAuto === false) return entry.account || null;
+  if (!own.accountLabel) return null;
+  return config.providers.some((p) => p !== own && openCodeId(p) === id && p.accountLabel && p.accountLabel !== own.accountLabel) ? own.accountLabel : null;
+}
+/** Short name of a provider with its account: what tells two rows of a menu apart. */
+export function accountTitle(definitionId, account) {
+  const full = definitionById(definitionId)?.label || definitionId;
+  if (!account) return full;
+  const short = full.replace(/ *\(.*$/, "").replace(/ API$/, "");
+  return account.toLowerCase().startsWith(short.toLowerCase()) ? account : `${short} · ${account}`;
+}
+const mapTasks = (tasks, fn) => Object.fromEntries(Object.entries(tasks || {}).map(([t, rows]) => [t, fn(rows || [])]));
+const collapse = (rows, instanceId) => rows.map((e) => { if (e.providerInstanceId !== instanceId) return e; const { account, ...rest } = e; return rest; })
+  .filter((e, i, all) => e.providerInstanceId !== instanceId || all.findIndex((x) => x.providerInstanceId === instanceId && x.modelId === e.modelId) === i);
+/** Turns the automatic choice on (rows differing only by account become one) or off (rows take the active account, first of `accounts`). */
+export function setAccountAuto(config, instanceId, auto, accounts = []) {
+  const providers = config.providers.map((p) => { if (p.instanceId !== instanceId) return p; const { accountAuto, ...rest } = p; return auto ? rest : { ...rest, accountAuto: false }; });
+  const next = { ...config, providers };
+  return auto ? { ...next, tasks: mapTasks(config.tasks, (rows) => collapse(rows, instanceId)) } : settleAccounts(next, () => accounts);
+}
+/** Rows of providers without the automatic choice always name an account: new ones take the active one. */
+export function settleAccounts(config, accountsOf) {
+  const explicit = new Map(config.providers.filter((p) => p.accountAuto === false).map((p) => [p.instanceId, accountsOf(p.definitionId)[0]]));
+  return { ...config, tasks: mapTasks(config.tasks, (rows) => rows.map((e) => explicit.get(e.providerInstanceId) && !e.account ? { ...e, account: explicit.get(e.providerInstanceId) } : e)) };
+}
+/** One provider for all its accounts: joins the copies older configurations kept, one per account. */
+export function mergeAccounts(config) {
+  let next = { ...config, providers: config.providers || [], tasks: config.tasks || {} };
+  const inFallback = new Set(accountFallbacks(next).map((a) => a.provider));
+  for (const id of new Set(next.providers.filter((p) => p.accountLabel).map(openCodeId).filter(Boolean))) {
+    const copies = next.providers.filter((p) => openCodeId(p) === id && p.definitionId === next.providers.find((x) => openCodeId(x) === id && x.accountLabel).definitionId);
+    const labels = new Map(copies.map((p) => [p.instanceId, p.accountLabel])), { accountLabel, ...first } = copies[0];
+    const providers = next.providers.filter((p) => !labels.has(p.instanceId) || p === copies[0]).map((p) => p === copies[0] ? { ...first, label: accountTitle(first.definitionId), accountAuto: false } : p);
+    const tasks = mapTasks(next.tasks, (rows) => rows.map((e) => !labels.has(e.providerInstanceId) ? e : { ...e, providerInstanceId: first.instanceId, ...(labels.get(e.providerInstanceId) ? { account: labels.get(e.providerInstanceId) } : {}) }));
+    next = { ...next, providers, tasks };
+    // Copies stacked in one cascade were there for the fallback: that is what the automatic choice does.
+    if (inFallback.has(id)) next = setAccountAuto(next, first.instanceId, true);
+  }
+  return next;
+}
+/** Providers a cascade may use with more than one account: [{ provider, label, accounts }]. `connected`: accounts by OpenCode provider. */
+export function accountFallbacks(config, connected = {}) {
+  const found = new Map();
+  for (const cascade of Object.values(config?.tasks || {})) {
+    const byProvider = new Map();
+    for (const e of Array.isArray(cascade) ? cascade : []) {
+      const own = providerOf(config, e), account = accountFor(config, e);
+      const accounts = account ? [account] : own && !isSessionModel(e) && isAutoAccount(own) ? connected[openCodeId(own)] || [] : [];
+      if (accounts.length) byProvider.set(own.definitionId, new Set([...(byProvider.get(own.definitionId) || []), ...accounts]));
+    }
+    for (const [id, accounts] of byProvider) if (accounts.size > 1) found.set(id, new Set([...(found.get(id) || []), ...accounts]));
+  }
+  return [...found].map(([id, accounts]) => ({ provider: definitionById(id).opencodeProviderId, label: definitionById(id).label, accounts: [...accounts] }));
+}
+/** The account a row may really use: going from one to another in a cascade needs the user's consent. */
+export function allowedAccount(config, entry) {
+  const account = accountFor(config, entry);
+  return account && (config.policy?.accountFallback === true || !accountFallbacks(config).some((a) => a.provider === openCodeId(providerOf(config, entry)))) ? account : null;
+}
 /** Primary model of the cascade; null = the agent uses the OpenCode session model. */
 export function resolveTaskModel(config, task) {
   for (const entry of cascadeFor(config, task)) { if (isSessionModel(entry)) return null; const ref = modelRefFor(config, entry); if (ref) return ref; }
@@ -262,8 +336,8 @@ export function resolveTaskModel(config, task) {
 
 /** Single source for both the agent files and the agents the plugin registers at runtime. */
 export function buildAgentDefinitions(config) {
-  const active = AGENTS.filter(([, , task]) => groupOf(task).id === task || isCustomTask(config, task));
-  const helpers = active.filter(([, mode]) => mode === "subagent");
+  const active = AGENTS.filter(([, , task]) => task === COMPLETION_GROUP.id ? cascadeFor(config, task).length : groupOf(task).id === task || isCustomTask(config, task));
+  const helpers = active.filter(([, mode, task]) => mode === "subagent" && task !== COMPLETION_GROUP.id);
   // Work of the group that has no agent of its own.
   const sharedBy = ([name, , task]) => name === "fallback-opencode" ? [] : AGENTS.filter(([, , t]) => t !== task && groupOf(t).id === task && !isCustomTask(config, t));
   const useOf = (agent) => [agent[3], ...sharedBy(agent).map((a) => a[3])].join(", ");
@@ -275,7 +349,7 @@ export function buildAgentDefinitions(config) {
     const rules = name === "orchestrator" ? orchestratorPermissions(helpers.map(([n]) => n)) : perms;
     const cascadeNote = cascadeFor(config, task).map((e, i) => `${i + 1}. ${e.providerInstanceId}/${e.modelId}`).join("\n");
     return {
-      name, mode, task, description: `${name} — ${use} — ${AGENT_MARKER} (${task})`,
+      name, mode, task, ...(task === COMPLETION_GROUP.id ? { hidden: true } : {}), description: `${name} — ${use} — ${AGENT_MARKER} (${task})`,
       // fallback-opencode is the way out when configured models fail: never pin it to one of them.
       model: name === "fallback-opencode" ? null : resolveTaskModel(config, task),
       permissions: rules.map(([action, resource, effect]) => ({ action, resource, effect })),
@@ -289,7 +363,7 @@ export function generateAgentPack(config) {
   for (const a of buildAgentDefinitions(config)) {
     const modelLine = a.model ? `model: ${a.model.providerID}/${a.model.id}\n` : "";
     files[`.opencode/agents/${a.name}.md`] =
-`---\ndescription: ${a.description}\nmode: ${a.mode}\n${modelLine}permissions:\n${a.permissions.map(p => `  - action: ${p.action}\n    resource: "${p.resource}"\n    effect: ${p.effect}`).join("\n")}\n---\n\n${a.system}\n`;
+`---\ndescription: ${a.description}\nmode: ${a.mode}\n${a.hidden ? "hidden: true\n" : ""}${modelLine}permissions:\n${a.permissions.map(p => `  - action: ${p.action}\n    resource: "${p.resource}"\n    effect: ${p.effect}`).join("\n")}\n---\n\n${a.system}\n`;
   }
   files["opencode.jsonc"] = JSON.stringify({ $schema: "https://opencode.ai/config.json", experimental: { subagent_depth: 1 } }, null, 2) + "\n";
   return files;

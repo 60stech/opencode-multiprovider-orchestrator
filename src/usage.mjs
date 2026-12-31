@@ -1,6 +1,8 @@
 // Used/total limits of the accounts connected in OpenCode. Credentials are only
 // read through OpenCode's plugin API and sent to their own provider; what leaves
 // this module is numbers. A missing total stays missing: no percentage is made up.
+import { GATEWAY_METHODS } from "./gateway-bridge.mjs";
+
 export const DEFAULT_THRESHOLDS = { warn: 70, high: 90 };
 export const USAGE_COLORS = { ok: "#22c55e", warn: "#facc15", high: "#fb923c", full: "#f87171", none: "#94a3b8" };
 const TTL_MS = 5 * 60_000, FORCED_TTL_MS = 30_000;
@@ -8,7 +10,7 @@ const TTL_MS = 5 * 60_000, FORCED_TTL_MS = 30_000;
 /** Contract between the server plugin and its two readers, the TUI and the Web page. */
 export const UsageRpc = {
   id: "60stech.mpo",
-  methods: { usage: { input: {}, output: { type: "object" } }, fallbacks: { input: {}, output: { type: "object" } }, advice: { input: {}, output: { type: "object" } } },
+  methods: { usage: { input: {}, output: { type: "object" } }, fallbacks: { input: {}, output: { type: "object" } }, advice: { input: {}, output: { type: "object" } }, ...GATEWAY_METHODS },
   events: { fallback: { schema: { type: "object" } }, advice: { schema: { type: "object" } }, showUsage: { schema: { type: "object", properties: { sessionID: { type: "string" }, view: { type: "string", enum: ["session", "all", "costs"] }, candidates: { type: "array" } }, required: ["sessionID"] } } },
 };
 
@@ -58,10 +60,17 @@ const SOURCES = [
 
 /** integration: OpenCode's `ctx.integration`. One entry per connected account. Results are cached; `force` still waits 30s between requests. */
 export function createUsageReader({ integration, fetchImpl = fetch, now = Date.now }) {
-  let cached = null, pending = null;
+  let cached = null, pending = null, accounts = "";
+  const connected = () => Promise.all(SOURCES.map(async (s) => ((await integration.get({ integrationID: s.id })).data?.connections || []).map((c) => `${s.id}/${c.id ?? c.name}/${c.label ?? ""}`)))
+    .then((l) => l.flat().join("\n")).catch(() => accounts);
   const readAll = async (source) => {
     const connections = (await integration.get({ integrationID: source.id })).data?.connections || [];
     return Promise.all(connections.map((c) => read(source, c, connections.length > 1 ? c.label || c.name : "")));
+  };
+  // Every provider's accounts, not only those with readable limits. The active one comes first.
+  const readAccounts = async () => {
+    const all = integration.list ? (await integration.list()).data || [] : [];
+    return Object.fromEntries(all.map((i) => [i.id, (i.connections || []).filter((c) => c.type === "credential").map((c) => c.label)]).filter(([, l]) => l.length));
   };
   const read = async (source, connection, account) => {
     const base = { id: source.id, label: account ? `${source.label} (${account})` : source.label, account, meters: [] };
@@ -74,12 +83,21 @@ export function createUsageReader({ integration, fetchImpl = fetch, now = Date.n
       return meters.length ? { ...base, meters } : { ...base, note: "nessun limite comunicato" };
     } catch { return { ...base, note: "limiti non disponibili ora" }; }
   };
-  return async ({ force = false } = {}) => {
+  /** Accounts whose every limit was used up at the last reading and has not been reset since. Never asks the provider. */
+  const exhausted = (id) => (cached?.providers || []).filter((p) => p.id === id && p.account && p.meters.length && p.meters.every((m) => m.limited && !(m.resetsAt && m.resetsAt <= now()))).map((p) => p.account);
+  return Object.assign(async ({ force = false } = {}) => {
+    // An account connected or removed in the meantime makes the cached rows wrong, however recent.
+    const current = await connected();
+    if (current !== accounts) { accounts = current; cached = pending = null; }
     if (cached && now() - cached.fetchedAt < (force ? FORCED_TTL_MS : TTL_MS)) return cached;
-    pending ??= Promise.all(SOURCES.map((s) => readAll(s).catch(() => [])))
-      .then((list) => cached = { fetchedAt: now(), providers: list.flat() }).finally(() => { pending = null; });
-    return pending;
-  };
+    if (pending) return pending;
+    const run = Promise.all([readAccounts().catch(() => ({})), ...SOURCES.map((s) => readAll(s).catch(() => []))]).then(([names, ...list]) => {
+      const result = { fetchedAt: now(), providers: list.flat(), accounts: names };
+      if (pending === run) cached = result;
+      return result;
+    }).finally(() => { if (pending === run) pending = null; });
+    return pending = run;
+  }, { exhausted });
 }
 
 /** The meter closest to its limit: the one worth a single line. */

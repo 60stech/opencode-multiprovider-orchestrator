@@ -26,18 +26,12 @@ test("fallback on 429 to next provider, cooldown set", async () => {
   assert.equal(cd.isCooling("github-copilot-1", "mock-versatile"), true);
   assert.ok(!JSON.stringify(log).includes("prompt"));
 });
-test("budget guardrail skips expensive entry", async () => {
-  const out = await executeCascade({ task: "implementation", policy: { budgetUsd: 0.01, maxFallbacks: 2 },
-    cascade: [{ providerInstanceId: "a", modelId: "m", estimatedCostUsd: 5 }, { providerInstanceId: "b", modelId: "m", estimatedCostUsd: 0 }],
-    runner: async () => ({ costUsd: 0, result: 1 }) });
-  assert.equal(out.entry.providerInstanceId, "b");
-});
-test("maxFallbacks hard cap", async () => {
+test("the whole cascade is tried", async () => {
   let calls = 0;
-  const out = await executeCascade({ task: "x", policy: { maxFallbacks: 1 },
+  const out = await executeCascade({ task: "x",
     cascade: [1,2,3].map(i => ({ providerInstanceId: "p"+i, modelId: "m" })),
     runner: async () => { calls++; throw Object.assign(new Error("quota"), { status: 402 }); } });
-  assert.equal(out.ok, false); assert.equal(calls, 2);
+  assert.equal(out.ok, false); assert.equal(calls, 3);
 });
 test("discovery parsers dynamic", () => {
   assert.deepEqual(parseOpenCodeModels("github-copilot/a\ngithub-copilot/b\nopenai/c", "github-copilot").map(m => m.id), ["a","b"]);

@@ -1,8 +1,27 @@
 # Specifica dettagliata — Gateway MPO LAN OpenAI-compatible
 
 Data: 30/12/2026  
-Stato: specifica da approvare, nessuna implementazione avviata  
+Stato: prima versione realizzata con impostazione diversa, vedi riquadro  
 Prodotto: MultiProvider Orchestrator by 60s Tech
+
+> ## Decisione del 31/12/2026: l'API passa da OpenCode
+>
+> La prima versione è realizzata (`mpo api`, vedi README) con un'impostazione diversa da quella descritta sotto. Il gateway **non chiama i provider direttamente**: usa OpenCode in esecuzione, con i suoi account e le cascate MPO. Dove questo riquadro e il resto del documento non coincidono, vale questo riquadro.
+>
+> | Argomento | Prima versione |
+> |---|---|
+> | Modelli | `mpo/agent` (OpenCode completo, solo per programmi dello stesso PC: dalla rete è bloccato), `mpo/auto` (sceglie il gruppo a ogni richiesta), `mpo/coding`, `mpo/research`, `mpo/review` (solo il modello: strumenti e file sono del client) |
+> | Provider | tutti quelli collegati a OpenCode; nessuna chiave da configurare a parte |
+> | Fallback e pause | quelli già attivi in OpenCode, uguali per API e uso normale |
+> | OpenCode chiuso | `mpo api` lo avvia e, se si chiude, lo riavvia |
+> | Sessioni | una per ogni chat del client con `mpo/agent`; una per richiesta con gli altri modelli |
+> | Chiave | unica, in `~/.mpo/api.json` solo come impronta SHA-256, non nella configurazione |
+> | Statistiche | `mpo api stats`; dalla chat `mpo costs`, `mpo usage`, `mpo stats`. Solo conteggi e nomi degli strumenti |
+> | Azioni con conferma | rifiutate; `--auto-approve` le consente |
+> | Autocompletamento | `mpo/autocomplete` su `/v1/fim/completions` e `/v1/completions`, con un gruppo di modelli facoltativo |
+> | Non ancora presenti | immagini, `response_format`, `tool_choice` obbligatorio, budget in dollari, limiti al minuto, pannello Web, HTTPS |
+>
+> Uso previsto: personale, sui propri dispositivi. Gli abbonamenti (per esempio Copilot o Claude) hanno condizioni proprie: non condividere l'API con altre persone.
 
 ## 1. Obiettivo
 

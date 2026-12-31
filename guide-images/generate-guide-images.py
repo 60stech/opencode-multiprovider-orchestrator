@@ -81,7 +81,7 @@ t("  1. mock-sonnet (*)",GREEN),t("  2. mock-versatile"),t("  3. mock-light"),t(
 t("Discovery modelli Ollama piano mensile... 3 modelli",TEXT,True),
 t("  1. mock-glm:cloud"),t("  2. mock-deepseek:cloud (*)",GREEN),t("  3. mock-kimi:cloud")],"cli-03-discovery-modelli-dinamici.png"))
 files.append(terminal("CLI",4,"Preset e catene proposte","Una catena di modelli per ognuno dei quattro gruppi.",[
-t("Preset [Invio = Bilanciato]:",YELLOW,True),t("Budget massimo per task in $ [Invio = 2]:",YELLOW,True),t(),
+t("Preset [Invio = Bilanciato]:",YELLOW,True),t(),
 t("--- Anteprima configurazione ---",TEXT,True),
 t("orchestration",CYAN,True),t("  mock-sonnet → mock-deepseek:cloud → mock-local-8b"),
 t("research",CYAN,True),t("  mock-light → mock-deepseek:cloud → mock-local-8b"),
@@ -135,11 +135,11 @@ def w4(d):
     d.text((140,738),"4. OpenCode / current-session — ultimo fallback, aggiunto al salvataggio",font=f(SANS,25),fill=MUTED)
 files.append(web(4,"Catena di un gruppo","Se un modello si ferma, la richiesta passa al successivo.","web-04-cascata-task-fallback.png",w4))
 def w5(d):
-    card(d,130,300,620,210,"Protezioni",["✓ Reviewer diverso dal coder","Max fallback: 2","Budget: solo nella simulazione"],True)
+    card(d,130,300,620,210,"Protezioni",["✓ Reviewer diverso dal coder","Avviso se usi più account","La catena viene provata tutta"],True)
     card(d,820,300,620,210,"Dove vale",["Globale: tutti i progetti","oppure solo questo progetto","Nessuna credenziale nel JSON"])
     button(d,130,540,330,"Valida config"); button(d,500,540,430,"Salva configurazione"); button(d,970,540,330,"Export JSON",False)
     card(d,130,622,1310,140,"✓ Configurazione salvata",["Già attiva in OpenCode. Attiva MPO nella sessione con: /mpo on"],True)
-files.append(web(5,"Verifica e salvataggio","Dopo il salvataggio OpenCode si ricarica da solo.","web-05-budget-reviewer-salvataggio.png",w5))
+files.append(web(5,"Verifica e salvataggio","Dopo il salvataggio OpenCode si ricarica da solo.","web-05-protezioni-salvataggio.png",w5))
 files.append(terminal("TUI",6,"Stato e fallback in OpenCode","Modelli al lavoro, crediti e cambi di modello mentre usi MPO.",[
 t("MPO-60stech ● attivo",GREEN,True),t("  ⌕ researcher · github-copilot/auto · 12s",PINK),t(),
 t("● OpenRouter ░░░░ 0% 0/1000 ↻ 7h",GREEN),t("● Copilot    █░░░ 7% 14/200 ↻ 31h",GREEN),t("○ OpenCode   limite n/d",MUTED),t(),

@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { PROVIDER_DEFINITIONS, TASK_GROUPS, definitionById, validateConfig, generateAgentPack } from "./core.mjs";
 
 export const PRESETS = {
-  bilanciato: { label: "Bilanciato (consigliato)", budgetUsd: 2, maxFallbacks: 2, order: ["strong","versatile","economy","local"] },
-  risparmio: { label: "Risparmio", budgetUsd: 0.5, maxFallbacks: 2, order: ["economy","local","versatile","strong"] },
-  qualita: { label: "Qualità", budgetUsd: 5, maxFallbacks: 2, order: ["strong","versatile","economy","local"] },
-  locale: { label: "Locale/privacy", budgetUsd: 0, maxFallbacks: 1, order: ["local","economy","versatile","strong"] },
+  bilanciato: { label: "Bilanciato (consigliato)", order: ["strong","versatile","economy","local"] },
+  risparmio: { label: "Risparmio", order: ["economy","local","versatile","strong"] },
+  qualita: { label: "Qualità", order: ["strong","versatile","economy","local"] },
+  locale: { label: "Locale/privacy", order: ["local","economy","versatile","strong"] },
 };
 export const ENV_VARS_TO_CHECK = [...new Set(PROVIDER_DEFINITIONS.flatMap(d => [d.envVar, ...(d.accessMethods || []).map(a => a.envVar)]).filter(Boolean))];
 export function detectEnv(env = process.env) {
@@ -30,7 +30,7 @@ const TASK_TIERS = {
   review:["strong","versatile","economy"], research:["economy","versatile","local"],
   testing:["local","economy","versatile"], documentation:["economy","local","versatile"],
 };
-export function buildConfig({ selected, preset = "bilanciato", budgetUsd } = {}) {
+export function buildConfig({ selected, preset = "bilanciato" } = {}) {
   // selected: [{definitionId, models:[{id}], instanceId?}]
   const p = PRESETS[preset] || PRESETS.bilanciato;
   const providers = selected.map((s, i) => {
@@ -70,11 +70,11 @@ export function buildConfig({ selected, preset = "bilanciato", budgetUsd } = {})
       entries.push(entries.shift());
     if (entries.length) tasks[task] = entries;
   }
-  const config = { version: 1, grouped: true, preset, providers, tasks, policy: { budgetUsd: budgetUsd ?? p.budgetUsd, maxFallbacks: p.maxFallbacks, reviewerDifferentFromCoder: true } };
+  const config = { version: 1, grouped: true, preset, providers, tasks, policy: { reviewerDifferentFromCoder: true } };
   return config;
 }
 export function summarizeConfig(config) {
-  const lines = [`Preset: ${config.preset || "-"} · Budget task: $${config.policy?.budgetUsd ?? "-"} · Max fallback: ${config.policy?.maxFallbacks ?? "-"}`,
+  const lines = [`Preset: ${config.preset || "-"}`,
     `Provider (${config.providers.length}): ${config.providers.map(p => p.definitionId === "ollama-cloud" ? `${p.label} [piano ${p.plan || "pro"}, ${p.accessMethod === "api-key" ? "diretto API key, stessi crediti piano" : "signin locale :cloud, nessuna API key"}]` : (p.label || p.definitionId)).join(", ")}`];
   for (const [task, cascade] of Object.entries(config.tasks || {}))
     lines.push(`  ${task}: ${cascade.map(e => `${e.providerInstanceId}/${e.modelId}`).join(" → ")}`);
@@ -85,7 +85,7 @@ export function diffSummary(oldConfig, newConfig) {
   const oldP = new Set(oldConfig.providers.map(p=>p.definitionId)), newP = new Set(newConfig.providers.map(p=>p.definitionId));
   const added = [...newP].filter(x=>!oldP.has(x)), removed = [...oldP].filter(x=>!newP.has(x));
   return [`Provider aggiunti: ${added.join(", ")||"nessuno"}`, `Provider rimossi: ${removed.join(", ")||"nessuno"}`,
-    `Preset: ${oldConfig.preset||"-"} → ${newConfig.preset||"-"}`, `Budget: $${oldConfig.policy?.budgetUsd??"-"} → $${newConfig.policy?.budgetUsd??"-"}`].join("\n");
+    `Preset: ${oldConfig.preset||"-"} → ${newConfig.preset||"-"}`].join("\n");
 }
 export function backupFile(file, backupDir) {
   if (!existsSync(file)) return null;
