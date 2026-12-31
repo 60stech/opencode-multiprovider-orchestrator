@@ -53,6 +53,7 @@
     "LICENSE"
   ],
   "dependencies": {
+    "@opencode/client": "2.7.0",
     "@opencode/plugin": "2.7.0"
   },
   "exports": {

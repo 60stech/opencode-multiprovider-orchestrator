@@ -234,7 +234,7 @@ p.p("Se il modello di un agente MPO fallisce, la stessa richiesta continua con i
 p.h("Quando scatta")
 p.bullets(["Troppe richieste (429).","Crediti o quota esauriti (402).","Accesso non valido o modello non disponibile.","Errore del provider o nessuna risposta."])
 p.h("Come si comporta")
-p.bullets(["Il modello fallito riposa 5 minuti, poi torna primo.","Max fallback limita i cambi per ogni richiesta.","Un avviso dice quale modello è cambiato e perché.","In fondo resta il modello scelto in OpenCode."])
+p.bullets(["Il modello fallito riposa 5 minuti, poi torna primo.","Per ogni modello scegli quanti tentativi fare.","Un avviso dice quale modello è cambiato e perché.","In fondo resta il modello scelto in OpenCode."])
 p.callout("Quando non scatta", "Contenuto rifiutato, richiesta non valida o contesto pieno: di solito cambiare modello non basta. Vale solo per gli agenti MPO, non per una sessione con MPO spento.")
 p.image("guide-images/web-06-dashboard-stato-fallback.png", "In OpenCode: modelli al lavoro, crediti e cambi.", 270)
 pages.append(p)
@@ -259,7 +259,7 @@ p=Page("Limiti onesti e checklist")
 p.h("Che cosa sapere")
 p.bullets([
 "Fallback provato in OpenCode 2.7 con un errore 429 reale; gli altri errori sono stati simulati.",
-"Il budget in dollari vale solo nella simulazione: in OpenCode non blocca la spesa.",
+"MPO non blocca la spesa: usa i limiti di credito del provider.",
 "I benchmark non misurano il tuo progetto: prova i modelli prima di fidarti.",
 "Copilot auto non ha prezzo né punteggio: GitHub sceglie il modello.",
 "I crediti Copilot vengono da un indirizzo non documentato da GitHub e potrebbero sparire."])

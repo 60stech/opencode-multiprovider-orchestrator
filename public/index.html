@@ -28,10 +28,9 @@ dialog h2{margin:0 0 8px}dialog h3{margin:16px 0 4px;font-size:1rem}dialog ul{ma
 <label for="taskSelect">Gruppo</label><select id="taskSelect"></select>
 <div id="members" class="small"></div>
 <div id="cascade"></div>
+<div class="small">Tentativi: quante volte provare un modello prima di passare al successivo. Con 1 si passa oltre al primo errore. Si riprova solo per errori passeggeri (troppe richieste, errore del provider, nessuna risposta); con crediti finiti o accesso non valido si passa subito oltre.</div>
 <button id="addEntry">+ Aggiungi fallback</button>
 <label><input type="checkbox" id="reviewerDiff" checked style="width:auto"> Reviewer diverso dal coder</label>
-<div class="row"><div><label>Budget totale USD</label><input id="budget" type="number" step="0.1" value="2"></div>
-<div><label>Max fallback</label><input id="maxFb" type="number" min="0" max="10" value="2"></div></div>
 </section>
 
 <section><h2>3. Verifica, simulazione, export</h2>
@@ -112,7 +111,7 @@ const recommendModel=(models,task)=>pricing.recommendModel(models,task,+$("weigh
 const formatModelLabel=(...a)=>pricing.formatModelLabel(...a);
 
 const $ = id => document.getElementById(id);
-let definitions = [], claudeStatus = null, connectedProviders = new Set(), state = { providers: [], tasks: {}, policy: { maxFallbacks: 2, budgetUsd: 2, reviewerDifferentFromCoder: true }, discovered: {} };
+let definitions = [], claudeStatus = null, connectedProviders = new Set(), state = { providers: [], tasks: {}, policy: { reviewerDifferentFromCoder: true }, discovered: {} };
 let modelChecks = {};
 const checkKey = e => e.providerInstanceId+"/"+e.modelId;
 const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -150,10 +149,7 @@ async function suggest(button,tasks){ const count=+$("suggestCount").value;
     const name=(e,t)=>{ const m=modelsForProvider(state,e.providerInstanceId).find(m=>m.id===e.modelId); return `${e.providerInstanceId} · ${m?formatModelLabel(m,{task:t}):e.modelId}`; };
     if(!await showResult({tone:j.notes.length?"warn":"ok",title:"Modelli suggeriti",text:"Prima il migliore di ogni provider, poi gli altri. In fondo resta sempre il modello scelto in OpenCode. Usa Prova modello per sapere se risponde davvero.",
       sections:[{title:"Note",items:j.notes},...Object.entries(j.tasks).map(([t,c])=>({title:lib.taskLabel(t),items:c.map((e,i)=>`${i+1}. ${name(e,t)}`)}))],confirmLabel:"Usa questi modelli",closeLabel:"Annulla"})) return;
-    const longest=Math.max(...Object.values(j.tasks).map(c=>c.length));
     state={...state,tasks:{...state.tasks,...j.tasks}}; conflicts=[];
-    // One switch per suggested model, the last one to the OpenCode selection: fewer would leave some unused.
-    if(+$("maxFb").value<longest) $("maxFb").value=longest;
     render(); checkModels(); $("out").textContent="Modelli suggeriti inseriti, non ancora salvati. Controlla e premi Salva configurazione.";
   }); }
 const MOCK = {"github-copilot":["mock-sonnet","mock-versatile","mock-light"],"muse-api":["muse-spark-1.3","muse-wonder-1.0"],"chatgpt":["mock-gpt-strong","mock-gpt-fast"],"claude-agent":["opus","sonnet","haiku"],"ollama-cloud":["mock-glm:cloud","mock-deepseek:cloud","mock-kimi:cloud"],"opencode-go":["mock-go-coder","mock-go-fast"],"openrouter":["mock/or-model-a","mock/or-model-b"],"ollama":["mock-local-8b","mock-local-32b"],"lmstudio":["mock-lmstudio"],"vllm":["mock-vllm"],"mock":["mock-a","mock-b"]};
@@ -179,17 +175,47 @@ async function busy(button,label,work){ const text=button.textContent; button.di
   try{ await work(); }catch(e){ await showResult({tone:"error",title:"Operazione non riuscita",text:"Il server di configurazione non risponde o ha dato errore: "+e.message+". Se hai chiuso il terminale, riavvia mpo config --web."}); }finally{ button.disabled=false; button.textContent=text; } }
 const post=(url,data)=>fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data)}).then(r=>r.json());
 let usage=null, usageLib=null;
-async function loadUsage(){ try{ usageLib??=await import("/src/usage.mjs"); usage=await (await fetch("/api/usage")).json(); render(); }catch{} }
+// OpenCode answers before its plugins are loaded: right after a start the first reading may be empty.
+async function loadUsage(tries=4){ try{ usageLib??=await import("/src/usage.mjs"); usage=await (await fetch("/api/usage")).json(); render(); }catch{} if(!usage?.ok&&tries>1) setTimeout(()=>loadUsage(tries-1),3000); }
 function usageHtml(p){
   if(!usage||!usageLib||$("mock").checked) return "";
   const id=definitions.find(d=>d.id===p.definitionId)?.opencodeProviderId, wanted=id==="opencode-go"?"opencode":id;
-  let rows=usage.providers.filter(x=>x.id===wanted); const mine=rows.filter(x=>x.account&&x.account===p.accountLabel); if(mine.length) rows=mine;
+  const rows=usage.providers.filter(x=>x.id===wanted);
   if(!rows.length) return usage.ok||wanted==="opencode"?"":`<div class="small">Crediti non leggibili: serve OpenCode aperto con il plugin MPO aggiornato (poi opencode reload).</div>`;
   return rows.map(x=>`<div class="small" style="margin:6px 0"><b>Crediti${x.account?" · "+esc(x.account):""}</b>${x.meters.length?x.meters.map(m=>{const c=usageLib.USAGE_COLORS[usageLib.usageLevel(m,usage.thresholds)];
     return `<div style="margin-top:4px">${esc(m.label)}: ${m.percent===null?"":`<b style="color:${c}">${Math.round(m.percent)}%</b> · `}${esc(usageLib.formatUsage(m))}${m.percent===null?"":`<div role="progressbar" aria-label="${esc(x.label+" "+m.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100,Math.round(m.percent))}" style="height:8px;border-radius:4px;background:#8884;overflow:hidden;margin-top:3px"><div style="height:100%;width:${Math.min(100,m.percent)}%;background:${c}"></div></div>`}</div>`;}).join(""):` · ${esc(x.note||"")}`}</div>`).join("");
 }
+// Accounts connected in OpenCode for this provider; names are known only when there are several.
+function accountsOf(definitionId){ const id=definitions.find(d=>d.id===definitionId)?.opencodeProviderId; return (usage?.accounts?.[id]||[]); }
+function accountField(p,i){
+  const list=accountsOf(p.definitionId); if(list.length<2&&p.accountAuto!==false) return "";
+  const auto=p.accountAuto!==false;
+  return `<label><input type="checkbox" data-auto="${i}" ${auto?"checked":""} style="width:auto"> Account automatico (${list.length} collegati)</label><div class="small">${auto?"Nei task questo provider è una voce sola: MPO usa l'account attivo e, se fallisce, passa agli altri.":"Nei task scegli tu l'account di ogni riga."}<br>${list.map((a,n)=>esc(a)+(n?"":" <b>● in uso</b>")).join(" · ")}</div>`;
+}
+// Entries of a row's provider menu: one per provider, or one per account when the choice is not automatic.
+const rowValue=(id,account)=>id+(account?"\t"+account:"");
+function providerOptions(e){
+  return state.providers.flatMap(p=>{ const mine=p.instanceId===e.providerInstanceId;
+    if(p.accountAuto!==false) return [{value:p.instanceId,label:p.label.replace(" (Free/Pro/Pro+/Max/Business)",""),selected:mine}];
+    const list=accountsOf(p.definitionId), gone=mine&&e.account&&!list.includes(e.account)?[e.account]:[];
+    return [...gone,...list].map(a=>({value:rowValue(p.instanceId,a),label:lib.accountTitle(p.definitionId,a)+(gone.includes(a)?usage?.accounts?" (non collegato)":"":""),selected:mine&&e.account===a})).concat(mine&&!e.account||!list.length&&!gone.length?[{value:p.instanceId,label:p.label,selected:mine}]:[]);
+  }).map(o=>`<option value="${esc(o.value)}" ${o.selected?"selected":""}>${esc(o.label)}</option>`).join("");
+}
+/** Using several accounts of one provider is allowed only after reading what it may cost. */
+async function confirmAccounts(){
+  const several=lib.accountFallbacks(currentConfig(),usage?.accounts);
+  // Accounts not readable right now say nothing: a consent already given stays.
+  if(!several.length){ if(usage?.accounts&&state.policy.accountFallback!=null){ const {accountFallback,...policy}=state.policy; state={...state,policy}; } return true; }
+  if(state.policy.accountFallback===true) return true;
+  const ok=await showResult({tone:"warn",title:"Più account dello stesso provider: rischio di sospensione",
+    text:"Quando un account finisce i crediti, MPO passerà all'altro e ripeterà la richiesta. Molti provider vietano di usare più account per superare i limiti: possono sospenderli tutti. Prosegui solo se le condizioni dei tuoi piani lo permettono; la responsabilità è tua.",
+    sections:[{title:"Account coinvolti",items:several.map(s=>s.label+": "+s.accounts.join(", "))},...(several.some(s=>s.provider==="github-copilot")?[{title:"GitHub Copilot",items:["GitHub consente un solo account gratuito a persona: con due account gratuiti il rischio è concreto"]}]:[]),
+      {title:"Come funziona",items:["Il cambio di account vale per tutto OpenCode, anche per le altre sessioni aperte","Se preferisci decidere tu, annulla e togli la spunta Account automatico dal provider"]}],confirmLabel:"Ho capito il rischio, attiva",closeLabel:"Annulla"});
+  if(ok) state={...state,policy:{...state.policy,accountFallback:true}};
+  return ok;
+}
 let savedConfig="", currentScope="global";
-function applyConfig(loaded){ const usedIds=new Set(Object.values(loaded.tasks||{}).flat().map(e=>e.providerInstanceId)); state={providers:(loaded.providers||[]).filter(p=>p.definitionId==="opencode"||usedIds.has(p.instanceId||p.id)),tasks:loadTasks(loaded),policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.maxFallbacks!=null)$("maxFb").value=state.policy.maxFallbacks; if(state.policy.modelsPerTask!=null)$("suggestCount").value=state.policy.modelsPerTask; if(state.policy.qualityWeight!=null)$("weight").value=state.policy.qualityWeight; showWeight(); if(state.policy.budgetUsd!=null)$("budget").value=state.policy.budgetUsd; $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false;  savedConfig=JSON.stringify(currentConfig()); }
+function applyConfig(loaded){ loaded=lib.mergeAccounts(loaded); const usedIds=new Set(Object.values(loaded.tasks||{}).flat().map(e=>e.providerInstanceId)); state={providers:(loaded.providers||[]).filter(p=>p.definitionId==="opencode"||usedIds.has(p.instanceId||p.id)),tasks:loadTasks(loaded),policy:loaded.policy||state.policy,discovered:{}}; if(state.policy.modelsPerTask!=null)$("suggestCount").value=state.policy.modelsPerTask; if(state.policy.qualityWeight!=null)$("weight").value=state.policy.qualityWeight; showWeight(); $("reviewerDiff").checked=state.policy.reviewerDifferentFromCoder!==false;  savedConfig=JSON.stringify(currentConfig()); }
 function showScope(j){ currentScope=j.scope; $("scopeSelect").value=j.scope; $("scopeSelect").querySelector('[value="project"]').disabled=!j.targets.project;
   $("scopeInfo").textContent=(j.error?"Configurazione non leggibile — "+j.error+". ":"")+"File: "+j.targets[j.scope]+(j.scope==="project"&&!j.config?" (non esiste ancora: il progetto eredita la globale)":"")+(j.targets.project?"":" · Per personalizzare un progetto avvia mpo config dalla sua cartella."); }
 $("scopeSelect").onchange=async()=>{ const scope=$("scopeSelect").value;
@@ -258,6 +284,7 @@ function claudeCard(p){
   <button class="sec" data-claude-skip>Salta Claude Agent</button>`;
 }
 function render(){
+  if(lib) state=lib.settleAccounts(state,accountsOf);
   renderGroups();
   const readAt=Math.max(0,...Object.values(state.discovered).map(d=>d.benchmarksReadAt||0)); $("readAt").textContent=readAt?", ultima lettura "+new Date(readAt).toLocaleString("it-IT",{dateStyle:"short",timeStyle:"short"}):"";
   $("providers").innerHTML = state.providers.map((p,i)=>{const d=state.discovered[p.instanceId];
@@ -265,13 +292,13 @@ function render(){
     ${p.definitionId==="ollama-cloud" ? `<div class="row"><div><label>Piano mensile Ollama</label><select data-ollama-plan="${i}">${["pro","max","team"].map(x=>`<option value="${x}" ${p.plan===x?"selected":""}>${x[0].toUpperCase()+x.slice(1)}</option>`).join("")}</select></div>
     <div><label>Metodo di accesso al piano</label><select data-ollama-access="${i}"><option value="local-signin" ${p.accessMethod!=="api-key"?"selected":""}>Consigliato: ollama signin locale + modelli :cloud (nessuna API key)</option><option value="api-key" ${p.accessMethod==="api-key"?"selected":""}>Diretto API key ollama.com/api (stesso piano/crediti)</option></select></div></div>
     <div class="small">${p.accessMethod==="api-key" ? "API key solo opzione diretta: stesso account, piano mensile e crediti inclusi; non pay-as-you-go separato." : "Percorso principale piano mensile: ollama signin, server locale, modelli :cloud; nessuna API key creata/inviata."}</div>` : ""}
-    <label><input type="checkbox" data-priority="${i}" ${p.priority?"checked":""} style="width:auto"> Account indicato / prioritario in auto-configura</label><div class="row"><div class="wide"><label>Account OpenCode (etichetta da /connect, vuoto = attivo; più istanze stesso provider = fallback account)</label><input value="${p.accountLabel||""}" placeholder="es. personale / lavoro" data-account="${i}"></div></div>
+    <label><input type="checkbox" data-priority="${i}" ${p.priority?"checked":""} style="width:auto"> Account indicato / prioritario in auto-configura</label><div class="row"><div class="wide">${accountField(p,i)}</div></div>
     ${usageHtml(p)}<div class="small">${p.baseURL||""} ${p.envVar?("env: "+p.envVar):""}</div>
     <div class="small">${d? (d.ok? `${d.models.length} modelli · fonte: ${d.source} · ${d.fetchedAtIso||""}` : "Errore discovery: "+d.error) : "Modelli non ancora scoperti"}</div>
     ${d?.ok?`<details><summary>Modelli (${d.models.length})</summary><div class="small">${[...d.models].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>{const r=m.id===recommendModel(d.models,$("taskSelect").value||"implementation")?.id; const label=formatModelLabel(m,{recommended:r,task:$("taskSelect").value||"implementation"}); return r?`<span style="color:#16a34a;font-weight:700">${label}</span>`:label;}).join("<br>")}<br>(*) consigliato per task selezionato · prezzi ${d.pricingSource||"n/d"}</div></details>`:""}${(()=>{const def=definitions.find(x=>x.id===p.definitionId); const envVar=p.envVar||def?.envVar; return connectedProviders.has(def?.opencodeProviderId)?`<div class="small">✓ Già connesso a OpenCode (${def.opencodeProviderId}); API key non richiesta.</div>`:envVar?`<div class="row"><div class="wide"><label>API key ${envVar} — salvata in variabile ambiente utente Windows / credentials.env 0600 su Linux-macOS, mai in config</label><input type="password" autocomplete="off" placeholder="Incolla API key" data-api-key="${i}"></div><div><button class="sec" data-save-key="${i}">Salva API key</button></div></div>`:"";})()}${claudeCard(p)}<button class="sec" data-discover="${i}">Test / aggiorna modelli</button></div>`}).join("") || "<p>Nessun provider.</p>";
   document.querySelectorAll("[data-save-key]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.saveKey; const p=state.providers[i]; const def=definitions.find(x=>x.id===p.definitionId); const envVar=p.envVar||def?.envVar; const input=document.querySelector(`[data-api-key="${i}"]`); const value=input.value.trim(); if(!value){$("out").textContent="API key vuota: niente salvato.";return;} const r=await fetch("/api/api-key",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({envVar,value})}); const j=await r.json(); input.value=""; $("out").textContent=j.ok?`API key salvata in ${j.storage}. Apri un nuovo terminale per OpenCode.`:"Errore salvataggio API key: "+j.error; if(j.ok){await discover(p);render();}});
   document.querySelectorAll("[data-priority]").forEach(c=>c.onchange=()=>{state=updateProvider(state,+c.dataset.priority,{priority:c.checked});});
-  document.querySelectorAll("[data-account]").forEach(inp=>inp.onchange=()=>{state=updateProvider(state,+inp.dataset.account,{accountLabel:inp.value.trim()||undefined,label:(definitions.find(x=>x.id===state.providers[+inp.dataset.account].definitionId)?.label||"")+(inp.value.trim()?" · "+inp.value.trim():"")});render();});
+  document.querySelectorAll("[data-auto]").forEach(c=>c.onchange=()=>{const p=state.providers[+c.dataset.auto]; state=lib.setAccountAuto(state,p.instanceId,c.checked,accountsOf(p.definitionId)); render(); checkModels();});
   document.querySelectorAll("[data-discover]").forEach(b=>b.onclick=async()=>{await discover(state.providers[+b.dataset.discover]);render();});
   document.querySelectorAll("[data-claude-status]").forEach(b=>b.onclick=async()=>{await refreshClaudeStatus();render();});
   document.querySelectorAll("[data-opencode-upgrade]").forEach(b=>b.onclick=upgradeOpenCodeFromWeb);
@@ -283,11 +310,12 @@ function render(){
   document.querySelectorAll("[data-ollama-access]").forEach(s=>s.onchange=async()=>{const i=+s.dataset.ollamaAccess;state=updateProvider(state,i,{accessMethod:s.value});await discover(state.providers[i]);render();});
   const task=$("taskSelect").value, cascade=state.tasks[task]||[];
   $("cascade").innerHTML = cascade.map((e,i)=>`<div class="cascade"><b>${i+1}.</b>
-    <div><label>Provider</label><select data-p="${i}">${state.providers.map(p=>`<option value="${p.instanceId}" ${p.instanceId===e.providerInstanceId?"selected":""}>${p.label}</option>`).join("")}</select></div>
+    <div><label>Provider</label><select data-p="${i}">${providerOptions(e)}</select></div>
     <div class="wide"><label>Modello (dropdown dinamico)</label><select data-m="${i}">${(()=>{const discovered=modelsForProvider(state,e.providerInstanceId); const ms=e.modelId&&!discovered.some(m=>m.id===e.modelId)?[{id:e.modelId,name:e.modelId+" (salvato, discovery in corso)"},...discovered]:discovered; const rec=recommendModel(discovered,task); return ms.map(m=>`<option value="${m.id}" ${m.id===e.modelId?"selected":""} ${m.id===rec?.id?'style="color:#16a34a;font-weight:700"':""}>${formatModelLabel(m,{recommended:m.id===rec?.id,task})}</option>`).join("");})()||'<option value="">— fai discovery —</option>'}</select></div>
-    <div><button class="sec" data-rec="${i}" title="Ripristina modello suggerito (*)" style="color:#16a34a;font-weight:700">↺ (*)</button> <button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button> <button class="sec" data-test="${i}" title="Invia un prompt minimo reale: consuma pochi token">Prova modello</button></div><div class="small" style="grid-column:1/-1">${checkBadge(e)}</div></div>`).join("") || "<p>Cascata vuota.</p>";
+    <div><button class="sec" data-rec="${i}" title="Ripristina modello suggerito (*)" style="color:#16a34a;font-weight:700">↺ (*)</button> <button class="sec" data-up="${i}">↑</button> <button class="sec" data-down="${i}">↓</button> <button class="sec" data-del="${i}">✕</button> <button class="sec" data-test="${i}" title="Invia un prompt minimo reale: consuma pochi token">Prova modello</button></div><div class="small" style="grid-column:1/-1"><label style="display:inline">Tentativi <select data-retry="${i}" style="width:auto;display:inline-block;padding:2px 6px">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n===(e.maxAttempts??1)?"selected":""}>${n}</option>`).join("")}</select></label> ${checkBadge(e)}</div></div>`).join("") || "<p>Cascata vuota.</p>";
   $("cascade").innerHTML += state.providers.some(p=>p.definitionId==="opencode")&&!cascade.some(e=>e.modelId==="current-session") ? `<p class="small">${cascade.length+1}. OpenCode / current-session — ultimo fallback, aggiunto in automatico al salvataggio.</p>` : "";
-  document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.p,{providerInstanceId:s.value});render();checkModels();});
+  document.querySelectorAll("[data-p]").forEach(s=>s.onchange=()=>{const i=+s.dataset.p,[id,account]=s.value.split("\t"),before=state.tasks[task][i]; state=updateEntry(state,task,i,id===before.providerInstanceId?{account}:{providerInstanceId:id,account});render();checkModels();});
+  document.querySelectorAll("[data-retry]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.retry,{maxAttempts:+s.value});});
   document.querySelectorAll("[data-test]").forEach(b=>b.onclick=()=>testEntry(state.tasks[task][+b.dataset.test]));
   document.querySelectorAll("[data-m]").forEach(s=>s.onchange=()=>{state=updateEntry(state,task,+s.dataset.m,{modelId:s.value});render();checkModels();});
   document.querySelectorAll("[data-rec]").forEach(b=>b.onclick=()=>{const i=+b.dataset.rec; const rows=state.tasks[task]||[], e=rows[i]; const rec=recommendModel(modelsForProvider(state,e.providerInstanceId).filter(m=>m.id!=="current-session"&&!rows.some((r,j)=>j!==i&&r.providerInstanceId===e.providerInstanceId&&r.modelId===m.id)),task); if(rec){state=updateEntry(state,task,i,{modelId:rec.id}); render(); checkModels();}});
@@ -295,14 +323,18 @@ function render(){
   document.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{state=moveEntry(state,task,+b.dataset.down,1);render();});
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{state=removeEntry(state,task,+b.dataset.del);render();});
 }
-function currentConfig(){ state.policy={...(state.policy?.usageThresholds?{usageThresholds:state.policy.usageThresholds}:{}),maxFallbacks:+$("maxFb").value,modelsPerTask:+$("suggestCount").value,qualityWeight:+$("weight").value,budgetUsd:+$("budget").value,reviewerDifferentFromCoder:$("reviewerDiff").checked}; return exportConfig(state); }
-$("addProvider").onclick=async()=>{const d=definitions.find(x=>x.id===$("defSelect").value); state=addProvider(state,d); if(d.id==="claude-agent") await refreshClaudeStatus(); await discover(state.providers.at(-1)); render();};
+function currentConfig(){ state.policy={...(state.policy?.accountFallback===true?{accountFallback:true}:{}),...(state.policy?.usageThresholds?{usageThresholds:state.policy.usageThresholds}:{}),modelsPerTask:+$("suggestCount").value,qualityWeight:+$("weight").value,reviewerDifferentFromCoder:$("reviewerDiff").checked}; return exportConfig(state); }
+$("addProvider").onclick=async()=>{const d=definitions.find(x=>x.id===$("defSelect").value); 
+  if(d.opencodeProviderId&&state.providers.some(p=>p.definitionId===d.id)) return void await showResult({tone:"ok",title:d.label+" è già presente",text:"Basta un provider anche con più account: collegali con /connect in OpenCode e compaiono nella sua sezione, dove scegli se usarli in automatico."});
+  state=addProvider(state,d);
+  if(d.id==="claude-agent") await refreshClaudeStatus(); await discover(state.providers.at(-1)); render();};
 $("taskSelect").onchange=render;
 $("suggestAll").onclick=()=>suggest($("suggestAll"),activeTasks());
 $("suggestOne").onclick=()=>suggest($("suggestOne"),[$("taskSelect").value]);
 $("addEntry").onclick=()=>{state=addCascadeEntry(state,$("taskSelect").value);render();checkModels();};
 $("saveBtn").onclick=()=>busy($("saveBtn"),"Verifica e salvataggio...",async()=>{
   const save=force=>post(`/api/save?scope=${$("scopeSelect").value}&force=${force?1:0}&mock=${$("mock").checked?1:0}`,currentConfig());
+  if(!await confirmAccounts()) return;
   let j=await save(false);
   if(j.error==="models-unrecognized"){ mergeChecks(j.models); render();
     if(!await showResult({tone:"warn",title:"Non ancora salvata: modelli non riconosciuti",text:"Gli agenti che usano questi modelli darebbero errore. Controlla il nome o collega il provider con /connect in OpenCode.",sections:modelSections(j.models).slice(0,1),confirmLabel:"Salva comunque",closeLabel:"Torna a correggere"})) return;

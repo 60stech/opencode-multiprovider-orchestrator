@@ -46,8 +46,8 @@ function runCli(args, inputText = "") {
 
 test("CLI wizard: provider missing -> explicit OpenCode upgrade -> prerequisite install -> connect guidance", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mpo-claude-agent-")); const out = join(dir, "cfg.json");
-  // preset/budget defaults via flags; interactive answers: upgrade choice 1, AGGIORNA, then config confirm Enter
-  const r = await runCli(["setup", "--interactive", "--mock", "--mock-claude-scenario", "provider-missing", "--providers", "claude-agent,ollama,github-copilot", "--preset", "bilanciato", "--budget", "2", "--out", out], "1\nAGGIORNA\n\n\n\n\n\n");
+  // preset defaults via flags; interactive answers: upgrade choice 1, AGGIORNA, then config confirm Enter
+  const r = await runCli(["setup", "--interactive", "--mock", "--mock-claude-scenario", "provider-missing", "--providers", "claude-agent,ollama,github-copilot", "--preset", "bilanciato", "--out", out], "1\nAGGIORNA\n\n\n\n\n\n");
   assert.equal(r.code, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /provider integrato in OpenCode, non un plugin Anthropic separato/);
   assert.match(r.stdout, /Provider integrato claude-agent non presente/);
@@ -61,7 +61,7 @@ test("CLI wizard: provider missing -> explicit OpenCode upgrade -> prerequisite 
 
 test("CLI wizard: prerequisite missing, manual option skips Claude Agent without installing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mpo-claude-manual-")); const out = join(dir, "cfg.json");
-  const r = await runCli(["setup", "--interactive", "--mock", "--mock-claude-scenario", "prerequisite-missing", "--providers", "claude-agent,ollama,github-copilot", "--preset", "bilanciato", "--budget", "2", "--out", out], "2\n\n\n\n\n");
+  const r = await runCli(["setup", "--interactive", "--mock", "--mock-claude-scenario", "prerequisite-missing", "--providers", "claude-agent,ollama,github-copilot", "--preset", "bilanciato", "--out", out], "2\n\n\n\n\n");
   assert.equal(r.code, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /Provider presente, ma prerequisito Claude Code non trovato/);
   assert.match(r.stdout, /Installazione manuale ufficiale prerequisito/);

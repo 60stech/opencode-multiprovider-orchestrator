@@ -38,7 +38,7 @@ async function readUsage() {
     openCodeApi("GET", "/api/experimental/usage/limits").then((r) => openCodeProvider(r.data)).catch(() => null),
   ]);
   const data = remote?.output;
-  return { ok: !!data?.providers, providers: [...(data?.providers || []), ...(own ? [own] : [])], thresholds: data?.thresholds };
+  return { ok: !!data?.providers, providers: [...(data?.providers || []), ...(own ? [own] : [])], thresholds: data?.thresholds, accounts: data?.accounts };
 }
 
 export function createConfigServer({ reload = reloadOpenCode } = {}) {

@@ -1,7 +1,5 @@
 {
   "policy": {
-    "budgetUsd": 2,
-    "maxFallbacks": 2,
     "reviewerDifferentFromCoder": true
   },
   "providers": [

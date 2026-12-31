@@ -93,7 +93,7 @@ Il wizard fa tutto lui, domande minime:
 1. rileva OpenCode, Ollama locale e variabili ambiente presenti (**solo nome, mai valore**);
 2. chiede **quali provider hai** (Muse, Muse API, Ollama piano mensile Pro/Max/Team, ChatGPT, Claude Code, OpenCode Go, API key, locale…); se scegli Ollama chiede piano e metodo: **consigliato `ollama signin` locale + modelli `:cloud`** oppure diretto API key;
 3. **discovery dinamica modelli** per provider (dropdown/selezione dai modelli reali account, mai lista hardcodata; mock solo se richiesto con `--mock`);
-4. preset **Bilanciato / Risparmio / Qualità / Locale** + budget per task;
+4. preset **Bilanciato / Risparmio / Qualità / Locale**;
 5. cascate per task precompilate, anteprima + diff, conferma;
 6. scrive config + agent-pack con **backup automatico** (rollback: `mpo rollback`), niente edit manuale JSON.
 
@@ -105,12 +105,12 @@ Alla fine, nel progetto da PowerShell: `opencode`. Controlli: `mpo doctor` · `m
 
 Per modificare la configurazione: `mpo config` chiede l’interfaccia — **1 CLI** wizard con domande/proposte (Invio = scelta consigliata) oppure **2 Web** locale nel browser. Puoi saltare la domanda con `mpo config --cli` o `mpo config --web`. La Web non richiede installazioni specifiche: avvia un server solo su `127.0.0.1`, prova ad aprire il browser già presente e mostra comunque l’URL (default `http://127.0.0.1:4317`; opzioni `--port` e `--no-open`).
 Dopo il salvataggio OpenCode viene ricaricato da solo, senza interrompere le sessioni al lavoro (`--no-reload` per evitarlo dalla CLI).
-Varianti: `mpo setup --dry-run` (anteprima senza scrivere) · `mpo setup --mock --yes` (demo senza account) · `mpo setup --providers github-copilot,ollama-cloud,ollama --preset bilanciato --budget 2`.
+Varianti: `mpo setup --dry-run` (anteprima senza scrivere) · `mpo setup --mock --yes` (demo senza account) · `mpo setup --providers github-copilot,ollama-cloud,ollama --preset bilanciato`.
 
 Prima dei provider OAuth: apri OpenCode una volta e fai `/connect` (Copilot/ChatGPT/Claude Agent). **Ollama Pro/Max/Team è un piano mensile con crediti inclusi**: percorso principale `ollama signin` una volta, server Ollama locale e modelli `:cloud`, **nessuna API key creata/inviata**. Solo se scegli accesso diretto senza installazione locale, imposta `OLLAMA_API_KEY` in env: stessa account/piano/crediti, non un piano pay-as-you-go separato; wizard non la chiede e non la salva.
 
 
-Orchestratore multi-provider per OpenCode: configuri **1+ provider**, i modelli si scoprono **dinamicamente** dal provider/account (dropdown), per ogni task definisci una **cascata ordinata provider/modello** con fallback su limiti (429/402/quota/crediti/timeout/overload/concorrenza), cooldown, budget e reviewer diverso dal coder.
+Orchestratore multi-provider per OpenCode: configuri **1+ provider**, i modelli si scoprono **dinamicamente** dal provider/account (dropdown), per ogni task definisci una **cascata ordinata provider/modello** con fallback su limiti (429/402/quota/crediti/timeout/overload/concorrenza), cooldown e reviewer diverso dal coder.
 
 **Nessuna credenziale salvata**: config contiene solo provider, modelli, endpoint e *nome* variabile ambiente. Login OAuth/API key restano in OpenCode auth / env / secure storage. Niente aggiramento termini, account multipli o token riusati. Claude Agent è un **provider integrato in OpenCode**, non un plugin Anthropic separato: wizard verifica versione OpenCode e presenza provider `claude-agent`; se manca offre aggiornamento OpenCode con consenso esplicito, se presente ma manca prerequisito Claude Code/login offre installazione guidata prerequisito, poi `claude auth login` utente e collegamento `opencode auth login claude-agent` o `/connect` → Claude Agent.
 
@@ -125,6 +125,79 @@ node scripts/orchestrate.mjs "Implementa una feature"   # demo orchestratore moc
 ```
 Comandi: `mpo setup|doctor|config|test|rollback`. `mpo config` senza flag chiede CLI/Web; UI browser opzionale, non obbligatoria.
 
+## Più account dello stesso provider
+
+Collega gli account in OpenCode con `/connect`: in `mpo config --web` compaiono tutti nella sezione del provider, con i loro limiti. Il provider resta uno solo.
+
+- **Account automatico** (predefinito): nei task il provider è una voce sola. MPO usa l'account attivo; se fallisce (crediti finiti, troppe richieste, accesso), la stessa richiesta prosegue con gli altri account e solo dopo con la riga successiva. Gli account con i crediti già esauriti vengono provati per ultimi.
+- **Senza automatico**: nei task il menu elenca i singoli account e ogni riga indica il suo. Togliendo la spunta, le righe prendono l'account attivo; rimettendola, le righe con lo stesso modello tornano una sola.
+
+**Rischio di sospensione.** Molti provider vietano di usare più account per superare i limiti e possono sospenderli tutti; GitHub, per esempio, consente un solo account gratuito a persona. Per questo la funzione è spenta finché non confermi l'avviso al salvataggio. Usala solo se le condizioni dei tuoi piani lo permettono, per esempio con un account personale e uno di lavoro.
+
+OpenCode ha un solo account attivo per provider: il cambio vale anche per le altre sessioni aperte.
+
+## API OpenAI-compatibile: usare MPO da VS Code o da un altro PC
+
+`mpo api` espone l'OpenCode in esecuzione come API. I client usano i modelli scelti da MPO, con gli account già collegati a OpenCode e il fallback automatico.
+
+```powershell
+mpo api                                # solo da questo PC
+mpo api --host <IP-LAN-di-questo-PC>   # anche da altri PC della rete
+mpo api key                            # nuova chiave: la precedente non vale più
+mpo api stats --days 30                # token per gruppo, composizione, strumenti mai usati
+```
+
+La cartella da cui lo avvii è quella in cui lavora `mpo/agent` e ne decide la configurazione (progetto o globale). Al primo avvio compare la chiave: viene mostrata una sola volta.
+
+**OpenCode resta attivo da solo.** All'avvio `mpo api` apre il servizio di OpenCode, se non c'è già, e poi lo controlla ogni 2 secondi: se si chiude lo riavvia e si ricollega. Le richieste arrivate nel frattempo aspettano fino a 45 secondi. Una risposta già iniziata termina con un errore; `mpo/agent` non viene mai ripetuto da solo, perché potrebbe aver già modificato dei file. È lo stesso servizio usato dal terminale di OpenCode: chiudendo `mpo api` resta aperto.
+
+**Una chat del client, una sessione in OpenCode.** Con `mpo/agent` ogni nuova chat apre una nuova sessione, e continuandola si prosegue la stessa. Con gli altri modelli conta solo il contesto inviato dal client. Una chat nuova per ogni argomento riduce i token: a ogni messaggio il modello rilegge tutta la chat.
+
+| Modello | Dove si lavora | Quando usarlo |
+|---|---|---|
+| `mpo/auto` | file e strumenti **del client** | **consigliato** in Cline, Copilot, Continue, OpenCode su un altro PC: MPO sceglie il gruppo |
+| `mpo/coding` | file e strumenti **del client** | sempre i modelli di Sviluppo |
+| `mpo/research`, `mpo/review` | file e strumenti **del client** | sempre i modelli di Analisi o di Revisione |
+| `mpo/agent` | file e strumenti **del PC che offre l'API** | programmi di questo stesso PC: **dalla rete è bloccato** |
+
+`mpo/agent` rifiuta le richieste con strumenti del client: eviti che un editor creda di aver modificato i propri file.
+
+**Come sceglie `mpo/auto`.** Legge solo quello che hai scritto, in italiano o in inglese, senza chiamare altri modelli: domande e spiegazioni vanno ad Analisi, "controlla" e "rivedi" a Revisione, modifiche ed errori a Sviluppo, come i casi dubbi. Il gruppo resta lo stesso mentre il client usa i suoi strumenti. Il terminale di `mpo api` mostra la scelta: `mpo/auto → mpo/research`.
+
+**Quanto pesa ogni richiesta.** Sotto ogni risposta il terminale divide i token in ingresso, in modo approssimato: `ingresso ~ istruzioni 6k · strumenti 12k (41) · conversazione 5k`. Quando cambiano gli strumenti elenca i più pesanti: disattiva nell'editor quelli che non usi. `mpo api stats` riassume i giorni passati (al massimo 90) e indica gli strumenti inviati spesso ma mai usati. In `~/.mpo/api-stats.json` restano solo conteggi e nomi degli strumenti: il contenuto non viene mai registrato.
+
+**Costi e consumi dalla chat.** Scrivi `mpo costs`, `mpo usage` o `mpo stats` come unico testo del messaggio: risponde MPO, senza chiamare modelli né consumare crediti. Con un numero cambi i giorni: `mpo costs 7`. Costi e crediti si vedono solo dal PC su cui gira MPO.
+
+**Cline, Continue e simili:** provider "OpenAI Compatible", URL `http://<IP>:4318/v1`, chiave MPO, modello `mpo/auto`.
+
+**Copilot in VS Code:** `Chat: Manage Language Models` → Add Models → Custom Endpoint, tipo Chat Completions, `id` `mpo/auto`, `url` `http://<IP>:4318/v1/chat/completions` (completo), `toolCalling` `true`, `vision` `false`. Vale per la chat, non per i suggerimenti mentre scrivi.
+
+**OpenCode su un altro PC** (`opencode.json`, chiave nella variabile `MPO_API_KEY`):
+
+```json
+{
+  "providers": {
+    "mpo-api": {
+      "name": "MPO API",
+      "env": ["MPO_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://<IP>:4318/v1" },
+      "models": { "auto": { "name": "MPO Auto", "modelID": "mpo/auto" } }
+    }
+  }
+}
+```
+
+Non aggiungere questo provider sul PC che offre l'API, né alle sue cascate: le richieste tornerebbero su sé stesse.
+
+**Sicurezza**
+- In rete il traffico non è cifrato: usala in una rete fidata o in VPN, mai con porte aperte su Internet.
+- Senza `--host` risponde solo a questo PC. Con `--host` gli altri PC usano solo i modelli: nessuna loro richiesta può leggere o modificare file qui.
+- `mpo/agent`, l'unico che lavora sui file, risponde solo su `http://127.0.0.1:4318/v1`. Non mettere davanti all'API un proxy o un tunnel su questo PC: le richieste sembrerebbero locali. Le azioni che chiedono conferma, come i comandi, vengono rifiutate; `--auto-approve` le consente.
+- È pensata per uso personale: gli abbonamenti collegati hanno condizioni proprie.
+
+**Non ancora disponibili:** autocomplete, immagini, `response_format`, `tool_choice` obbligatorio.
+
 ## Provider definibili
 Muse OAuth · Muse API (Meta Model API, MODEL_API_KEY) · ChatGPT Plus/Pro OAuth · Claude Agent provider integrato OpenCode (prerequisito Claude Code + login) · **Ollama piano mensile Pro/Max/Team** (`ollama-cloud`: consigliato signin locale `:cloud`, API key solo diretto opzionale) · OpenCode Go · API key pay-as-you-go (OpenRouter/Anthropic/OpenAI/Gemini/custom OpenAI-compatible) · Ollama locale/LM Studio/vLLM senza chiave · Mock demo.
 
@@ -137,7 +210,7 @@ Prezzi modelli: dopo discovery CLI/Web mostrano prezzo input/output per 1M token
 Discovery modelli: `opencode models <provider>` (account reale), endpoint OpenAI-compatible `/models`, Ollama locale `/api/tags` (per piano mensile signin filtra modelli `:cloud`), diretto Ollama `https://ollama.com/api/tags`, mock dichiarato. Cache con timestamp; se discovery fallisce, errore chiaro, **nessuna sostituzione mock silenziosa**.
 
 ## Architettura
-- `src/core.mjs` — registry provider, validazione config (rifiuta campi credenziale), classificazione errori, cooldown, budget, fallback engine, generazione agent pack.
+- `src/core.mjs` — registry provider, validazione config (rifiuta campi credenziale), classificazione errori, cooldown, fallback engine, generazione agent pack.
 - `src/discovery.mjs` — adapter discovery dinamica + cache.
 - `src/orchestrator.mjs` — **runtime deterministico**: riceve richieste CLI, classifica, piano di delega (parallelismo solo indipendente, un writer per gruppo), invia compiti agli agenti secondo cascata, raccoglie risultati strutturati, gate test/repair, conflitti file, sintesi/merge, report. L'agente LLM orchestratore propone; il runtime decide routing/sicurezza. Dettagli: `docs/orchestrator-runtime.md`.
 - `src/server.mjs` — server locale 127.0.0.1, API discovery/validate/simulate/agent-pack.
@@ -146,7 +219,7 @@ Discovery modelli: `opencode models <provider>` (account reale), endpoint OpenAI
 - `docs/opencode-verification.md` — cosa è reale/documentato vs mock, fonti ufficiali.
 
 ## Limiti onesti
-- Fallback provato dentro OpenCode 2.7 con un errore 429 reale; gli altri errori sono stati simulati. Il budget in dollari vale solo nella simulazione: in OpenCode non blocca la spesa.
+- Fallback provato dentro OpenCode 2.7 con un errore 429 reale; gli altri errori sono stati simulati.
 - Lettura dei modelli provata con Copilot, OpenRouter e OpenCode; gli altri provider sono da verificare.
 - Costi/crediti sono stime configurate finché non collegati a usage reale provider. Status bar/dashboard deve mostrare per Ollama **crediti inclusi piano mensile** e reset quando disponibili, altrimenti `n/d`, mai presentarli come saldo API pay-as-you-go.
 - Adapter `opencode run` costruisce argv; esecuzione reale opt-in dopo verifica `opencode run --help`.

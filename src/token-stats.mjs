@@ -69,11 +69,15 @@ async function readAll(list, input) {
   return all;
 }
 
-export async function readMessages(client, sessionIDs) {
+/** tagged: each message also carries its sessionID. */
+export async function readMessages(client, sessionIDs, tagged = false) {
   const queue = [...sessionIDs], all = [];
   // A few at a time: "all sessions" can mean hundreds of requests.
   await Promise.all(Array.from({ length: 6 }, async () => {
-    while (queue.length) all.push(...await readAll((i) => client.message.list(i), { sessionID: queue.shift() }));
+    while (queue.length) {
+      const sessionID = queue.shift(), list = await readAll((i) => client.message.list(i), { sessionID });
+      for (const m of list) all.push(tagged ? { ...m, sessionID } : m);
+    }
   }));
   return all;
 }
@@ -81,7 +85,7 @@ export async function readMessages(client, sessionIDs) {
 // Sessions made by "Prova modello" are not work: they would distort the statistics.
 const isModelTest = (s) => /[\\/]opencode-multiprovider-orchestrator[\\/]model-test$/.test(s.location?.directory || "");
 /** Every session of every project, archived ones and subagents included. */
-export async function allSessionIDs(client) {
+export async function allSessionIDs(client, keep = () => true) {
   const lists = await Promise.all([false, true].map((archived) => readAll((i) => client.session.list(i), { archived })));
-  return [...new Set(lists.flat().filter((s) => !isModelTest(s)).map((s) => s.id))];
+  return [...new Set(lists.flat().filter((s) => !isModelTest(s) && keep(s)).map((s) => s.id))];
 }

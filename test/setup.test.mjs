@@ -28,7 +28,7 @@ test("write backup rollback dry-run", () => {
   assert.equal(writeConfigWithBackup(c1, out, { dryRun: true }).dryRun, true);
   assert.equal(existsSync(out), false);
   writeConfigWithBackup(c1, out);
-  const c2 = buildConfig({ selected, preset: "risparmio", budgetUsd: 1 });
+  const c2 = buildConfig({ selected, preset: "risparmio" });
   const r = writeConfigWithBackup(c2, out); assert.ok(r.backup && existsSync(r.backup));
   rollbackLatest(out);
   assert.equal(JSON.parse(readFileSync(out)).preset, "bilanciato");

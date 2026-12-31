@@ -39,6 +39,29 @@ async function applyConfig() {
   return r.ok;
 }
 
+async function apiCmd() {
+  const { startGateway, createKey, readKeyHash, isLoopback, keyFile, MODELS, DEFAULT_PORT } = await import("../src/gateway.mjs");
+  const showKey = (key) => console.log(`\nChiave API (mostrata solo ora, salvala nel client):\n  ${key}\n`);
+  if (args[1] === "key") { showKey(createKey()); console.log("La chiave precedente non vale più. Se l'API è in esecuzione, riavviala."); return; }
+  if (args[1] === "stats") {
+    const { readStats, sumStats, formatStats } = await import("../src/gateway-stats.mjs"), days = Number(opt("days", 30));
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error("--days deve essere tra 1 e 90");
+    console.log(formatStats(sumStats(readStats(), days), days).join("\n")); return;
+  }
+  const host = opt("host", "127.0.0.1"), port = Number(opt("port", DEFAULT_PORT));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Porta non valida");
+  if (["0.0.0.0", "::"].includes(host) && !flag("allow-all-interfaces")) throw new Error("Per ascoltare su tutte le reti aggiungi --allow-all-interfaces, oppure indica l'indirizzo LAN di questo PC con --host");
+  if (!readKeyHash()) showKey(createKey());
+  const { close } = await startGateway({ host, port, autoApprove: flag("auto-approve"), log: (line) => console.log(`${new Date().toLocaleTimeString()} ${line}`) });
+  console.log(`✓ API OpenAI-compatibile attiva: http://${host.includes(":") ? `[${host}]` : host}:${port}/v1\n  Cartella di lavoro: ${process.cwd()}\n  Modelli:`);
+  for (const [id, m] of Object.entries(MODELS)) console.log(`    ${id.padEnd(14)} ${m.about}`);
+  console.log(`  Chiave: solo l'impronta è salvata in ${keyFile()}; nuova chiave con: mpo api key`);
+  if (!isLoopback(host)) console.log("⚠ Raggiungibile dalla rete, senza cifratura: usala solo in una rete fidata o in VPN.\n  Dagli altri PC si usano solo i modelli: mpo/agent, che lavora sui file, risponde solo a questo PC (http://127.0.0.1:" + port + "/v1).");
+  console.log(flag("auto-approve") ? "⚠ --auto-approve: mpo/agent esegue anche i comandi che chiederebbero conferma." : "  Le azioni che chiedono conferma (per esempio i comandi) vengono rifiutate; --auto-approve le consente.");
+  console.log("  Se OpenCode si chiude viene riavviato da solo. Ctrl+C chiude l'API, non OpenCode.");
+  for (const s of ["SIGINT", "SIGTERM"]) process.once(s, () => { close(); process.exit(0); });
+}
+
 async function sh(file, a) { try { const c = file === "opencode.cmd" ? opencodeExec(a) : { file, args: a }; const { stdout } = await execFileP(c.file, c.args, { timeout: 15000, windowsHide: true }); return { ok: true, stdout: stdout.trim() }; } catch (e) { return { ok: false, error: e.code || e.message }; } }
 async function detect() {
   const oc = await sh(opencodeCommand(), ["--version"]);
@@ -245,14 +268,9 @@ async function setup() {
     const ans = await rl.question("Preset [Invio = Bilanciato]: ");
     preset = Object.keys(PRESETS)[parseInt(ans,10)-1] || "bilanciato";
   }
-  let budget = opt("budget") ? Number(opt("budget")) : undefined;
-  if (rl && budget === undefined) {
-    const ans = await rl.question(`Budget massimo per task in $ [Invio = ${PRESETS[preset].budgetUsd}]: `);
-    if (ans.trim()) budget = Number(ans);
-  }
   const selected = await discoverSelected(ids, rl, preset);
   if (!selected.length) { console.error("Nessun provider con modelli. Collega un provider in OpenCode (/connect) o imposta env var, poi riprova: mpo setup"); rl?.close(); process.exitCode = 1; return; }
-  const config = buildConfig({ selected, preset, budgetUsd: budget });
+  const config = buildConfig({ selected, preset });
   console.log("\n--- Anteprima configurazione ---\n" + summarizeConfig(config));
   console.log("\n--- Diff ---\n" + diffSummary(readConfig(outFile), config));
   const v = validateConfig(config);
@@ -363,7 +381,7 @@ async function configCmd() {
 function help() {
   console.log(`MultiProvider Orchestrator by 60s Tech
 Uso:
-  mpo setup [--providers github-copilot@personale,github-copilot@lavoro,ollama-cloud,ollama]  (provider@account = più account, switch automatico in cascata) [--ollama-plan pro|max|team] [--ollama-access local-signin|api-key] [--opencode-upgrade prompt|manual|skip|yes] [--upgrade-opencode] [--claude-install prompt|manual|skip|yes] [--install-claude-code] [--preset bilanciato|risparmio|qualita|locale] [--budget 2] [--dry-run] [--mock] [--yes] [--force] [--global|--project] [--out file]
+  mpo setup [--providers github-copilot@personale,github-copilot@lavoro,ollama-cloud,ollama]  (provider@account = più account, switch automatico in cascata) [--ollama-plan pro|max|team] [--ollama-access local-signin|api-key] [--opencode-upgrade prompt|manual|skip|yes] [--upgrade-opencode] [--claude-install prompt|manual|skip|yes] [--install-claude-code] [--preset bilanciato|risparmio|qualita|locale] [--dry-run] [--mock] [--yes] [--force] [--global|--project] [--out file]
   mpo doctor [--test-models]  rileva OpenCode/provider/env/config, verifica i modelli (--test-models: prova reale)
   mpo config [--cli|--web] [--port 4317] [--no-open]
   Dopo il salvataggio OpenCode viene ricaricato da solo; con --no-reload no (setup, config CLI, rollback)
@@ -371,6 +389,9 @@ Uso:
   Globale (cartella utente) = tutti i progetti; un progetto con una propria configurazione usa la sua.
   mpo test [--mock]  valida, discovery, simula cascata/fallback
   mpo rollback   ripristina ultimo backup config
+  mpo api [--host IP] [--port 4318] [--auto-approve]   espone i modelli MPO come API OpenAI-compatibile
+  mpo api key    crea una nuova chiave per l'API (la precedente non vale più)
+  mpo api stats [--days 30]   token usati dai client, composizione e strumenti mai usati
 Installa da OpenCode:  opencode plugin add @60stech/opencode-multiprovider-orchestrator
 Poi configura:  npx @60stech/opencode-multiprovider-orchestrator config  (oppure mpo config)
 Alternativa GitHub:  opencode plugin add github:60stech/opencode-multiprovider-orchestrator`);
@@ -381,5 +402,6 @@ try {
   else if (cmd === "test") await testCmd();
   else if (cmd === "rollback") { const r = rollbackLatest(outFile); console.log(`✓ Ripristinato ${r.outFile} da ${r.restoredFrom}`); await applyConfig(); }
   else if (cmd === "config") await configCmd();
+  else if (cmd === "api") await apiCmd();
   else help();
 } catch (e) { console.error("Errore:", e.message); process.exitCode = 1; }

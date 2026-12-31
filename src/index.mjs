@@ -7,6 +7,7 @@ import { createAdvisor } from "./advice.mjs";
 import { benchmarkStore } from "./discovery.mjs";
 import { loadBenchmarks } from "./pricing.mjs";
 import { createFallback, readFallbacks } from "./fallback.mjs";
+import { createGatewayBridge } from "./gateway-bridge.mjs";
 import { runMpoCommand } from "./mpo-command.mjs";
 import { createUsageReader, DEFAULT_THRESHOLDS, UsageRpc } from "./usage.mjs";
 
@@ -33,7 +34,7 @@ export function applyAgents(editor, definitions, scope) {
   }
 }
 
-async function setupRouting(ctx, onSwitch) {
+async function setupRouting(ctx, onSwitch, usage = {}) {
   const found = locateConfig(ctx.location ?? { directory: process.cwd() });
   if (!found) return null;
   if (!found.config) { log(`Configurazione non leggibile (${found.file})`, found.error); return null; }
@@ -55,9 +56,12 @@ async function setupRouting(ctx, onSwitch) {
   const thresholds = { ...DEFAULT_THRESHOLDS, ...found.config.policy?.usageThresholds };
   const model = definitions.find((d) => d.name === "orchestrator")?.model;
   if (!model) log("Orchestrator senza modello configurato: usa il modello selezionato in OpenCode");
-  const fallback = createFallback({ ctx, config: found.config, definitions, onSwitch });
+  const fallback = createFallback({ ctx, config: found.config, definitions, onSwitch, exhausted: (id) => usage.reader?.exhausted(id) ?? [] });
   await ctx.session.hook("prompt", async (event) => {
     try { await fallback.onPrompt(event.sessionID); } catch (e) { log("Modello configurato non applicato", e); }
+  });
+  if (fallback.tracksAccounts) await ctx.session.hook("model.request", async (event) => {
+    try { await fallback.onRequest(event); } catch (e) { log("Account in uso non leggibile", e); }
   });
   await ctx.session.hook("retry", async (event) => {
     try { await fallback.onRetry(event); } catch (e) { log("Fallback non riuscito", e); }
@@ -75,12 +79,12 @@ export default Plugin.define({
     await ctx.storage.set("loaded", true);
     await ctx.storage.set("version", CURRENT_VERSION);
     const ac = new AbortController();
-    let routing = null, rpc = null;
+    const usage = {}; let routing = null, rpc = null;
     const onSwitch = async (item) => {
       log(`${item.agent}: ${item.from} -> ${item.to} (${item.reason})`);
       await rpc?.events.emit("fallback", item);
     };
-    try { routing = await setupRouting(ctx, onSwitch); } catch (e) { log("Configurazione agenti non applicata", e); }
+    try { routing = await setupRouting(ctx, onSwitch, usage); } catch (e) { log("Configurazione agenti non applicata", e); }
     const advisor = routing && createAdvisor({
       storage: ctx.storage, file: routing.file, config: routing.config,
       listModels: async () => (await ctx.model.list()).data, loadScores: () => loadBenchmarks({ store: benchmarkStore }),
@@ -102,9 +106,13 @@ export default Plugin.define({
         }
       })().catch((e) => { if (!ac.signal.aborted) log("Controllo aggiornamenti interrotto", e); });
     } catch (e) { log("Controllo aggiornamenti non avviato", e); }
+    let bridge = null;
+    try { bridge = await createGatewayBridge(ctx); } catch (e) { log("API OpenAI-compatibile non disponibile", e); }
     try {
-      const readUsage = createUsageReader({ integration: ctx.integration });
+      const readUsage = usage.reader = createUsageReader({ integration: ctx.integration });
+      const noBridge = async () => { throw new Error("API OpenAI-compatibile non disponibile in questa versione di OpenCode"); };
       rpc = await ctx.rpc.register(UsageRpc, {
+        gatewayPrepare: bridge?.gatewayPrepare ?? noBridge, gatewayRelease: bridge?.gatewayRelease ?? noBridge,
         advice: async (input) => { if (input?.seen) await advisor?.seen(input.seen); return await advisor?.pending() ?? { id: "", items: [] }; },
         fallbacks: async (input) => ({ items: await readFallbacks(ctx.storage, input?.sessionIDs ?? []) }),
         usage: async (input) => ({ ...await readUsage({ force: input?.force === true }), thresholds: routing?.thresholds ?? DEFAULT_THRESHOLDS }),

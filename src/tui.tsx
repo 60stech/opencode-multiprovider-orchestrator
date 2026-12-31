@@ -54,7 +54,7 @@ export default Plugin.define({
       const next = { thresholds: remote?.thresholds ?? DEFAULT_THRESHOLDS, providers: [...(remote?.providers ?? []), ...(own ? [own] : [])] };
       setUsage(next);
       for (const p of next.providers) for (const m of p.meters) {
-        const level = usageLevel(m, next.thresholds), key = `${p.id}/${m.label}`;
+        const level = usageLevel(m, next.thresholds), key = `${p.id}/${p.account ?? ""}/${m.label}`;
         if (level !== "high" && level !== "full") { alerted.delete(key); alerted.delete(key + "/full"); continue; }
         const id = level === "full" ? key + "/full" : key;
         if (alerted.has(id)) continue;
@@ -64,6 +64,9 @@ export default Plugin.define({
     };
     const usageTimer = setInterval(() => refreshUsage().catch(() => {}), 5 * 60_000);
     refreshUsage().catch(() => {});
+    // Connecting an account raises several events together: one refresh is enough.
+    let accountsTimer;
+    const accountsChanged = () => { clearTimeout(accountsTimer); accountsTimer = setTimeout(() => refreshUsage().catch(() => {}), 1000); };
 
     // One line per connected account, with the meter closest to its limit.
     const Credits = () => (<For each={usage()?.providers ?? []}>{(p) => {
@@ -231,8 +234,8 @@ export default Plugin.define({
       await ctx.client.rpc(UsageRpc).advice({ seen: id }, here());
     };
     warnAdvice().catch(() => {});
-    const offs = [ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
+    const offs = [...["credential.updated", "credential.switched", "integration.updated"].map((type) => ctx.data.on(type, accountsChanged)), ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
     notify().catch(() => {});
-    return () => { clearInterval(timer); clearInterval(usageTimer); for (const off of [...offs, ...cleanups]) try { off?.(); } catch {} };
+    return () => { clearInterval(timer); clearInterval(usageTimer); clearTimeout(accountsTimer); for (const off of [...offs, ...cleanups]) try { off?.(); } catch {} };
   },
 });

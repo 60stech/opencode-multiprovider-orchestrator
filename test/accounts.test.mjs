@@ -10,7 +10,7 @@ test("multi-account switch command for any provider, not local", () => {
 });
 test("cascade falls back account A quota -> switch account B same provider", async () => {
   const switches = [];
-  const config = { version:1, policy:{budgetUsd:2,reviewerDifferentFromCoder:false},
+  const config = { version:1, policy:{reviewerDifferentFromCoder:false},
     providers:[{instanceId:"github-copilot-personale",definitionId:"github-copilot",accountLabel:"personale"},{instanceId:"github-copilot-lavoro",definitionId:"github-copilot",accountLabel:"lavoro"}],
     tasks:{ research:[{providerInstanceId:"github-copilot-personale",modelId:"auto"},{providerInstanceId:"github-copilot-lavoro",modelId:"auto"}] } };
   const report = await runOrchestration({ request:"cerca documentazione", config,
