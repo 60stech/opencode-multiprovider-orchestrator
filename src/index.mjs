@@ -116,7 +116,7 @@ export default Plugin.define({
       rpc = await ctx.rpc.register(UsageRpc, {
         gatewayPrepare: bridge?.gatewayPrepare ?? noBridge, gatewayRelease: bridge?.gatewayRelease ?? noBridge,
         advice: async (input) => { if (input?.seen) await advisor?.seen(input.seen); return await advisor?.pending() ?? { id: "", items: [] }; },
-        fallbacks: async (input) => ({ items: await readFallbacks(ctx.storage, input?.sessionIDs ?? []) }),
+        fallbacks: async (input) => ({ version: CURRENT_VERSION, items: await readFallbacks(ctx.storage, input?.sessionIDs ?? []) }),
         usage: async (input) => ({ ...await readUsage({ force: input?.force === true }), thresholds: routing?.thresholds ?? DEFAULT_THRESHOLDS }),
       });
     } catch (e) { log("Limiti dei provider non disponibili", e); }
@@ -124,11 +124,11 @@ export default Plugin.define({
     await ctx.command.transform((editor) => {
       editor.add({
         name: "mpo",
-        description: "MPO in questa sessione: /mpo on lo attiva, /mpo off lo spegne, /mpo usage mostra limiti degli account e token per gruppo (/mpo usage session: questa sessione, /mpo usage all: tutto lo storico), /mpo costs confronta i prezzi dei modelli, /mpo models suggerisce i fallback di ogni gruppo, /mpo tips indica i token sprecati in questa sessione, /mpo mostra lo stato",
+        description: "MPO in questa sessione: /mpo on lo attiva, /mpo off lo spegne, /mpo usage mostra limiti degli account e token per gruppo (/mpo usage session: questa sessione, /mpo usage all: tutto lo storico), /mpo costs confronta i prezzi dei modelli, /mpo models suggerisce i fallback di ogni gruppo, /mpo tips indica i token sprecati in questa sessione, /mpo version mostra la versione, /mpo mostra lo stato",
         async execute(input) {
           await ctx.storage.set("lastCommandAt", new Date().toISOString());
-          if (!routing) throw new Error("MultiProvider Orchestrator non è configurato. Da terminale: npx @60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config`), poi `opencode reload`.");
-          await runMpoCommand(ctx, input, routing.model, { showUsage: rpc && ((sessionID, view, days) => rpc.events.emit("showUsage", { sessionID, view, days, candidates: routing.candidates })) });
+          if (!routing && (input.prompt?.text || "").trim().toLowerCase() !== "version") throw new Error("MultiProvider Orchestrator non è configurato. Da terminale: npx @60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config`), poi `opencode reload`.");
+          await runMpoCommand(ctx, input, routing?.model, { showUsage: rpc && ((sessionID, view, days) => rpc.events.emit("showUsage", { sessionID, view, days, version: CURRENT_VERSION, candidates: routing?.candidates ?? [] })) });
         },
       });
     });

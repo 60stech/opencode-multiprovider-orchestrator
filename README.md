@@ -4,7 +4,7 @@
 
 **Plugin/runtime per OpenCode** che coordina agenti di provider diversi: configuri uno o più provider, i modelli vengono letti dinamicamente dall'account/provider, per ogni task definisci una cascata ordinata e, se un provider raggiunge un limite, il lavoro passa al fallback successivo.
 
-> Versione **0.1.35 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
+> Versione **0.1.36 beta**. Fallback e lettura dei modelli provati in OpenCode 2.7 con account reali (Copilot, OpenRouter, OpenCode). Leggi “Limiti onesti” prima di usarlo su progetti importanti.
 
 ## ⚡ Installa il plugin da OpenCode
 
@@ -99,6 +99,8 @@ Il wizard fa tutto lui, domande minime:
 
 **Attivare MPO:** ogni sessione parte con MPO spento. `/mpo on` lo attiva: da quel momento ogni messaggio passa dall'orchestrazione configurata. `/mpo off` lo spegne e ripristina agente e modello di prima; `/mpo usage` mostra i limiti di ogni account (usati / totale e percentuale) e i token usati da ogni gruppo sul totale, negli ultimi 30 giorni; i limiti del piano Claude li dice Claude Code, che deve essere installato e collegato (`/mpo usage 7`: 7 giorni; `/mpo usage session`: questa sessione; `/mpo usage all`: tutto lo storico); `/mpo costs` confronta la spesa di ogni task con i prezzi dei modelli configurati; `/mpo` mostra lo stato. Sotto il prompt vedi gli agenti in esecuzione con modello e durata; nella barra laterale la cronologia della sessione, con il totale per modello.
 
+**Versione:** `/mpo version` in OpenCode, `mpo version` nella chat di un client API o nel terminale. Indica anche se c'è un aggiornamento.
+
 **Sprechi di token:** `/mpo tips` in OpenCode controlla la sessione aperta e i suoi subagenti. `mpo tips`, scritto nella chat di un client API, analizza quella chat e indica istruzioni troppo lunghe, strumenti mai usati e letture ripetute.
 
 **Fallback suggeriti:** `/mpo models` mostra per ogni gruppo la catena consigliata e il punteggio di ogni modello, confrontata con quella attuale. Pesi: affidabilità 20% e velocità 10%, dai tuoi ultimi 30 giorni; il resto si divide tra qualità pubblica e prezzo, secondo il cursore della pagina Web. Con poche risposte i tuoi dati contano poco. Per Copilot `auto`, che non ha prezzo né punteggio, contano successi, tempi e la qualità media stimata dei modelli scelti da GitHub. I dati non dicono se le risposte erano giuste, e la configurazione non cambia da sola.
@@ -172,7 +174,7 @@ La cartella da cui lo avvii è quella in cui lavora `mpo/agent` e ne decide la c
 
 **Quanto pesa ogni richiesta.** Sotto ogni risposta il terminale divide i token in ingresso, in modo approssimato: `ingresso ~ istruzioni 6k · strumenti 12k (41) · conversazione 5k`. Quando cambiano gli strumenti elenca i più pesanti: disattiva nell'editor quelli che non usi. `mpo api stats` riassume i giorni passati (al massimo 90) e indica gli strumenti inviati spesso ma mai usati. In `~/.mpo/api-stats.json` restano solo conteggi e nomi degli strumenti: il contenuto non viene mai registrato.
 
-**Costi e consumi dalla chat.** Scrivi `mpo costs`, `mpo usage`, `mpo models`, `mpo tips` o `mpo stats` come unico testo del messaggio: risponde MPO, senza chiamare modelli né consumare crediti. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti.
+**Costi e consumi dalla chat.** Scrivi `mpo costs`, `mpo usage`, `mpo models`, `mpo tips`, `mpo stats` o `mpo version` come unico testo del messaggio: risponde MPO, senza chiamare modelli né consumare crediti. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti.
 
 **Cline, Continue e simili:** provider "OpenAI Compatible", URL `http://<IP>:4318/v1`, chiave MPO, modello `mpo/auto`.
 

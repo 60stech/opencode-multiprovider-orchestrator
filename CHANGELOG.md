@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.36
+- Nuovo comando `mpo version`: in OpenCode (`/mpo version`), nella chat dei client API e nel terminale. Mostra la versione, se c'è un aggiornamento e se l'API e il plugin in OpenCode hanno versioni diverse.
+
 ## 0.1.35
 - Barra di stato e `usage`: una riga per ogni account collegato, anche se il provider non comunica i limiti.
 - Limiti del piano Claude (sessione di 5 ore e settimana), chiesti a Claude Code con il suo comando `/usage`: nessun modello chiamato, credenziali mai lette.

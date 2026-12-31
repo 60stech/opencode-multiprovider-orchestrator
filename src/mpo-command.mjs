@@ -4,9 +4,9 @@ export const MPO_AGENT = "orchestrator";
 export const isMpoActive = (session) => session?.agent === MPO_AGENT;
 const key = (sessionID) => `restore/${sessionID}`;
 const reference = (m) => m && { providerID: m.providerID, id: m.id, ...(m.variant ? { variant: m.variant } : {}) };
-const USAGE = "/mpo on per attivarlo, /mpo off per spegnerlo, /mpo usage per limiti e token usati (30 giorni; /mpo usage 7 per 7 giorni, /mpo usage session per questa sessione, /mpo usage all per tutto lo storico), /mpo costs per confrontare i prezzi dei modelli, /mpo models per i fallback suggeriti, /mpo tips per i token sprecati in questa sessione";
+const USAGE = "/mpo on per attivarlo, /mpo off per spegnerlo, /mpo usage per limiti e token usati (30 giorni; /mpo usage 7 per 7 giorni, /mpo usage session per questa sessione, /mpo usage all per tutto lo storico), /mpo costs per confrontare i prezzi dei modelli, /mpo models per i fallback suggeriti, /mpo tips per i token sprecati in questa sessione, /mpo version per la versione";
 
-const VIEWS = { usage: "days", "usage session": "session", "usage all": "all", costs: "costs", models: "models", tips: "tips" };
+const VIEWS = { usage: "days", "usage session": "session", "usage all": "all", costs: "costs", models: "models", tips: "tips", version: "version" };
 
 async function turnOn(ctx, sessionID, info, model) {
   if (!isMpoActive(info)) await ctx.storage.set(key(sessionID), { agent: info.agent ?? null, model: reference(info.model) ?? null });

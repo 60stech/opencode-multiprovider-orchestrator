@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { isMpoActive } from "./mpo-command.mjs";
 import { DEFAULT_THRESHOLDS, formatUsage, formatUsageShort, mainMeter, openCodeProvider, usageBar, USAGE_COLORS, usageLevel, UsageRpc } from "./usage.mjs";
 import { formatPercent, formatSplit, formatTokens, allSessionIDs, compareCosts, readMessages, tokensByTask } from "./token-stats.mjs";
-import { checkForUpdate, updateMessage, CURRENT_VERSION } from "./update-check.mjs";
+import { checkForUpdate, updateMessage, versionLines, CURRENT_VERSION } from "./update-check.mjs";
 
 const ICONS = { orchestrator: "◈", planner: "◐", coder: "⌨", debugger: "⚠", reviewer: "◎", researcher: "⌕", tester: "✓", docs: "✎" };
 const icon = (agent) => ICONS[agent] || "◆";
@@ -168,13 +168,24 @@ export default Plugin.define({
         </box>
       ));
     };
-    const showTokens = async (sessionID, view, candidates, days = 30) => {
+    const showVersion = async (version) => {
+      const [first, ...rest] = versionLines(await checkForUpdate({ force: true }), { name: "MultiProvider Orchestrator", other: { name: "Servizio OpenCode", version, fix: "chiudi e riapri OpenCode" } });
+      ctx.ui.dialog.show(() => (
+        <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+          <text><b>{first}</b></text>
+          <For each={rest}>{(line) => <text>{line}</text>}</For>
+          <text fg="#94a3b8">esc chiude</text>
+        </box>
+      ));
+    };
+    const showTokens = async (sessionID, view, candidates, days = 30, version = null) => {
       if (ctx.ui.router.current().sessionID !== sessionID) return;
       const everything = view === "all";
       try {
         if (view === "costs") return await showCosts(candidates ?? []);
         if (view === "models") return await showModels();
         if (view === "tips") return await showTips(sessionID);
+        if (view === "version") return await showVersion(version);
         const from = view === "days" ? Date.now() - days * 86_400_000 : 0;
         const ids = view === "session" ? data.family(data.root(sessionID)) : await allSessionIDs(ctx.client, (s) => (s.time?.updated ?? s.time?.created ?? Date.now()) >= from);
         const [messages] = await Promise.all([readMessages(ctx.client, ids), refreshUsage().catch(() => {})]);
@@ -306,7 +317,7 @@ export default Plugin.define({
       await ctx.client.rpc(UsageRpc).advice({ seen: id }, here());
     };
     warnAdvice().catch(() => {});
-    const offs = [...["credential.updated", "credential.switched", "integration.updated"].map((type) => ctx.data.on(type, accountsChanged)), ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates, event.data.days)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
+    const offs = [...["credential.updated", "credential.switched", "integration.updated"].map((type) => ctx.data.on(type, accountsChanged)), ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates, event.data.days, event.data.version)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
     notify().catch(() => {});
     return () => { clearInterval(timer); clearInterval(usageTimer); clearTimeout(accountsTimer); for (const off of [...offs, ...cleanups]) try { off?.(); } catch {} };
   },

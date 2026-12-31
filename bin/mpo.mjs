@@ -13,7 +13,7 @@ import { startConfigServer } from "../src/server.mjs";
 import { opencodeCommand, opencodeExec, reloadOpenCode } from "../src/opencode-command.mjs";
 import { recommendModel, formatModelLabel } from "../src/pricing.mjs";
 import { promptMasked, saveApiKey, apiKeyStorageDescription, detectOpenCodeConnectedProviders } from "../src/credentials.mjs";
-import { checkForUpdate, updateMessage } from "../src/update-check.mjs";
+import { checkForUpdate, updateMessage, versionLines } from "../src/update-check.mjs";
 import { configTargets, locateConfig } from "../src/config-locate.mjs";
 import { ensureAgentPack, retireAgentFiles } from "../src/agent-pack-install.mjs";
 import { detectClaudeCode, installClaudeCode, claudeAuthGuidance, uninstallInstructions, detectClaudeAgentProvider, upgradeOpenCode, claudeAgentConnectGuidance } from "../src/claude-code.mjs";
@@ -457,6 +457,7 @@ Uso:
   mpo api key    crea una nuova chiave per l'API (la precedente non vale più)
   mpo api stats [--days 30]   token usati dai client, composizione e strumenti mai usati
   mpo claude add [nome] [--rotate]   accede a un altro account Claude e lo aggiunge a OpenCode (anche: login <nome>, list, remove <nome>)
+  mpo version    versione installata e aggiornamenti
 Installa da OpenCode:  opencode plugin add @60stech/opencode-multiprovider-orchestrator
 Poi configura:  npx @60stech/opencode-multiprovider-orchestrator config  (oppure mpo config)
 Alternativa GitHub:  opencode plugin add github:60stech/opencode-multiprovider-orchestrator`);
@@ -469,5 +470,6 @@ try {
   else if (cmd === "config") await configCmd();
   else if (cmd === "api") await apiCmd();
   else if (cmd === "claude") await claudeCmd();
+  else if (["version", "--version", "-v"].includes(cmd)) console.log(versionLines(await checkForUpdate({ force: true })).join("\n"));
   else help();
 } catch (e) { console.error("Errore:", e.message); process.exitCode = 1; }

@@ -105,6 +105,7 @@ Scrivi nella chat solo il comando, senza altro testo e senza `/`:
 | `mpo models` | fallback suggeriti per gruppo, con punteggi e pesi |
 | `mpo tips` | sprechi di token e strumenti in quella chat, e come ridurli |
 | `mpo stats` | token inviati, composizione, strumenti mai usati |
+| `mpo version` | versione di MPO, aggiornamenti e differenze con il plugin in OpenCode |
 | `mpo help` | elenco dei comandi |
 
 Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti di tutti i lavori fatti con MPO. I costi sono a prezzo di listino: con un abbonamento indicano il valore, non un addebito.

@@ -370,7 +370,7 @@ async function connectEngine({ OpenCode, headers, endpoint, rpcDefinition, direc
   // Asked at every key: the answer is kept for a few seconds, so a saved configuration still counts soon.
   let known = null;
   const hasAgent = async (name) => { if (!known || Date.now() - known.at > 10_000) known = { at: Date.now(), ids: (await client.agent.list({ location })).data.map((a) => a.id) }; return known.ids.includes(name); };
-  return { hasAgent, ...createEngine({ client, rpc, directory, autoApprove, conversations }), source: { client, usage: () => api.usage({}, { location }),
+  return { hasAgent, ...createEngine({ client, rpc, directory, autoApprove, conversations }), source: { client, usage: () => api.usage({}, { location }), version: async () => (await api.fallbacks({ sessionIDs: [] }, { location })).version ?? null,
     // Read when asked: a configuration saved in the meantime counts.
     context: async (sessionIDs) => ({ config: locateConfig({ directory })?.config ?? null, benchmarks: await loadBenchmarks({ store: benchmarkStore }), fallbacks: (await api.fallbacks({ sessionIDs }, { location })).items }) } };
 }
