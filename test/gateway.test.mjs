@@ -283,3 +283,9 @@ test("autocomplete: a failure gives no suggestion and a pause; a closed request 
   const slow = await setup(t, () => {}), ac = new AbortController(), p = slow.complete("fim/completions", { prompt: "a" }, { signal: ac.signal }).catch(() => {});
   await until(() => slow.of("prompt").length); ac.abort(); await p; await until(() => slow.of("remove").length); assert.ok(slow.of("interrupt").length); assert.equal(slow.logs.length, 0);
 });
+
+test("a heavy request suggests `mpo tips` in the terminal, once", async (t) => {
+  const heavy = { ...tokens, input: 60_000 }, s = await setup(t, ({ emit }) => { emit("step.started"); emit("text.delta", { delta: "ok" }); emit("step.ended", { tokens: heavy, finish: "stop" }); emit("execution.succeeded"); });
+  for (let i = 0; i < 2; i++) { const r = await s.post({ model: "mpo/coding", messages: [user("a")] }); assert.equal(r.status, 200); assert.equal((await r.json()).choices[0].message.content, "ok"); }
+  assert.equal(s.logs.filter((l) => l.includes("mpo tips")).length, 1);
+});

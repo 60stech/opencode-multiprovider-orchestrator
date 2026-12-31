@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.34
+- `/mpo usage` in OpenCode e `mpo usage` nei client API ora mostrano le stesse cose: per ogni account usati / totale e percentuale, e per ogni gruppo i token sul totale. Il periodo è di 30 giorni; in OpenCode la sola sessione è `/mpo usage session`.
+- `/mpo tips` in OpenCode: token sprecati nella sessione aperta e nei suoi subagenti (peso fisso, letture ripetute, risultati lunghi, cache).
+- API: `mpo tips` nella chat analizza la richiesta di quella chat e indica istruzioni troppo lunghe, strumenti mai usati, letture ripetute e chat da chiudere. Sopra i 50 mila token il terminale lo suggerisce.
+- Nuovo comando `/mpo models` in OpenCode e `mpo models` nella chat dei client API: per ogni gruppo i fallback suggeriti, con punteggio, pesi, errori e tempi reali di ogni modello. Per i modelli `auto` contano successi, tempi e la qualità media stimata dei modelli usati dal provider. Non cambia la configurazione.
+
 ## 0.1.33
 - API: `mpo costs` e `mpo usage` rispondono anche dagli altri PC collegati con la chiave.
 - API: i comandi nella chat sono riconosciuti anche tra virgolette o apici e quando il client aggiunge messaggi di contesto; se uno non viene riconosciuto, il terminale lo segnala.

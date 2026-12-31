@@ -81,13 +81,74 @@ Scrivi nella chat solo il comando, senza altro testo e senza `/`:
 | Comando | Mostra |
 |---|---|
 | `mpo costs` | costi per gruppo e per modello |
-| `mpo usage` | crediti rimasti per account |
+| `mpo usage` | per ogni account usati / totale e percentuale; per ogni gruppo i token sul totale |
+| `mpo models` | fallback suggeriti per gruppo, con punteggi e pesi |
+| `mpo tips` | sprechi di token e strumenti in quella chat, e come ridurli |
 | `mpo stats` | token inviati, composizione, strumenti mai usati |
 | `mpo help` | elenco dei comandi |
 
 Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti di tutti i lavori fatti con MPO. I costi sono a prezzo di listino: con un abbonamento indicano il valore, non un addebito.
 
+### Limiti e token usati: `mpo usage`
+
+È uguale a `/mpo usage` in OpenCode. Esempio, ridotto:
+
+| Account | Limite | Usati / totale | % | Si azzera |
+|---|---:|---:|---:|---:|
+| GitHub Copilot | Chat | 18 / 200 crediti | 9,0% | tra 12h |
+| OpenRouter | Modelli gratuiti, oggi | 4 / 1000 richieste | 0,4% | tra 12h |
+
+| Gruppo | Usati / totale | % | Costo |
+|---|---:|---:|---:|
+| Coordinamento | 1,35M / 2,83M | 47,7% | 0,0114 $ |
+| Analisi | 1,27M / 2,83M | 44,9% | 0,0770 $ |
+| Sviluppo | 198,4K / 2,83M | 7,0% | 0,0047 $ |
+
+La prima tabella dice quanto manca al limite del provider. La seconda dice chi consuma: conviene ottimizzare il gruppo con la percentuale più alta. `n/d` indica che il provider non comunica un limite.
+
+### Quali fallback conviene usare: `mpo models`
+
+Per ogni gruppo mostra la catena consigliata e la confronta con quella attuale. In OpenCode lo stesso comando è `/mpo models`. Esempio, ridotto:
+
+**Analisi** · qualità 34% · prezzo 36% · affidabilità 20% · velocità 10%
+
+| | Modello | Punteggio | Qualità | Prezzo per lavoro | Errori | Tempo | Ora |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | opencode/muse-ember-1.1-free | 79 | 57 | gratis | 2 su 23 | 1,6 s | 2° |
+| 2 | github-copilot/auto | 63 | ~37 | n/d | 0 su 41 | 2,3 s | 1° |
+| – | openrouter/z-ai/glm-5.3:free (non suggerito) | 56 | ~47 | gratis | 7 su 9 | 10,2 s | 3° |
+
+Come leggerlo:
+
+- **Pesi:** affidabilità e velocità vengono dai tuoi ultimi 30 giorni. Qualità pubblica e prezzo si dividono il resto, secondo il cursore della pagina Web.
+- **Ora:** la posizione attuale nella tua catena. Qui `glm-5.3:free` è terzo ma fallisce 7 volte su 9: conviene toglierlo.
+- **`~`:** qualità stimata. Per Copilot `auto` è la media dei modelli scelti da GitHub; il prezzo non esiste e non conta.
+- **L'ordine non segue solo il punteggio:** viene prima il migliore di ogni provider, così se uno si ferma si passa subito a un altro.
+- **Limiti:** con meno di 20 risposte i dati d'uso contano poco, e non dicono se le risposte erano giuste.
+
+Il comando non cambia nulla: per applicare un consiglio usa `mpo config --web`.
+
 ### Consumare meno token
+
+Scrivi `mpo tips` nella chat che vuoi controllare: MPO misura ciò che l'editor invia davvero e indica cosa ridurre, senza chiamare modelli. In OpenCode `/mpo tips` controlla invece la sessione aperta. Esempio, con un `AGENTS.md` da 137 KB:
+
+> **Questa chat invia circa 50k token a ogni richiesta:** istruzioni 36k, strumenti 13k (41), conversazione 15, risultati degli strumenti 0.
+>
+> 1. **Istruzioni lunghe: 36k token a ogni richiesta.** Le parti più pesanti: file: AGENTS.md (34k), elenco delle skill (2,3k). […]
+> 2. **41 strumenti attivi: 13k token a ogni richiesta.** […]
+
+| Consiglio | Cosa fare |
+|---|---|
+| Istruzioni lunghe | accorcia il file indicato e sposta i dettagli in documenti da leggere solo quando servono |
+| Strumenti mai usati, o molti strumenti attivi | disattivali dall'icona degli strumenti nella chat |
+| Letture ripetute | indica tu il file e la parte che interessa |
+| Risultati molto lunghi | chiedi una cartella precisa ed escludi log e file generati |
+| Chat lunga | aprine una nuova quando cambi argomento |
+| Poca cache | resta nella stessa chat per lo stesso lavoro |
+
+Dopo una modifica scrivi `mpo tips` in una chat nuova e confronta il totale. I token sono stimati: circa 4 caratteri l'uno. Quando una richiesta supera i 50 mila token, il terminale dell'API suggerisce il comando.
+
+Regole generali:
 
 - Togli gli strumenti che non usi, dall'icona degli strumenti nella chat. Dopo 20 richieste `mpo stats` elenca quelli mai usati.
 - Apri una chat nuova quando cambi argomento; sullo stesso argomento continua, così sfrutti la cache.

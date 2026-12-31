@@ -1,13 +1,14 @@
 // `mpo stats|costs|usage` written in the chat of any client: MPO answers by itself, no model is called.
 import { writtenTexts } from "./gateway-route.mjs";
 import { formatStats, readStats, sumStats } from "./gateway-stats.mjs";
-import { allSessionIDs, formatTokens, readMessages, tokensByTask } from "./token-stats.mjs";
-import { formatUsage } from "./usage.mjs";
+import { allSessionIDs, formatPercent, formatTokens, readMessages, tokensByTask } from "./token-stats.mjs";
+import { GROUPS, limitRows, tokenRows } from "./usage-report.mjs";
+import { formatTips, tips } from "./gateway-tips.mjs";
+import { formatModelReport, modelReport } from "./model-report.mjs";
 
-const NAMES = { stats: "stats", statistiche: "stats", costs: "costs", cost: "costs", costi: "costs", usage: "usage", uso: "usage", crediti: "usage", help: "help", aiuto: "help" };
-const GROUPS = { orchestration: "Coordinamento", research: "Analisi", implementation: "Sviluppo", review: "Revisione" };
+const NAMES = { stats: "stats", statistiche: "stats", costs: "costs", cost: "costs", costi: "costs", usage: "usage", uso: "usage", crediti: "usage", models: "models", modelli: "models", tips: "tips", consigli: "tips", help: "help", aiuto: "help" };
 const COMMAND = new RegExp(`^/?mpo (${Object.keys(NAMES).join("|")})(?: (\\d{1,2}))?[.!?]?$`, "i");
-export const HELP = "Comandi MPO, senza chiamare modelli:\n\n- `mpo stats`: token inviati dai client, composizione e strumenti mai usati\n- `mpo costs`: costi per gruppo e per modello\n- `mpo usage`: crediti rimasti per account\n\n`stats` e `costs` coprono 30 giorni; per cambiarli aggiungi il numero, per esempio `mpo costs 7`.";
+export const HELP = "Comandi MPO, senza chiamare modelli:\n\n- `mpo stats`: token inviati dai client, composizione e strumenti mai usati\n- `mpo costs`: costi per gruppo e per modello\n- `mpo usage`: limiti di ogni account e token usati per gruppo, con le percentuali\n- `mpo models`: fallback suggeriti per gruppo, con i punteggi\n- `mpo tips`: token e strumenti sprecati in questa chat, e come ridurli\n\n`stats`, `costs`, `usage` e `models` coprono 30 giorni; per cambiarli aggiungi il numero, per esempio `mpo costs 7`.";
 
 const QUOTES = /["'`*“”‘’«»]/g;
 /** What the user just sent. Clients may add their own messages after it, as context or instructions. */
@@ -29,7 +30,7 @@ export function chatCommand(messages, textOf) {
 }
 /** For the log, when a command is written but not recognised: how the message is made, never its text. */
 export function missedCommand(messages, textOf) {
-  const tail = messages.slice(messages.findLastIndex((m) => m.role === "assistant" || m.role === "tool") + 1), known = /\bmpo (?:stats|costs?|usage|costi|crediti)\b/i;
+  const tail = messages.slice(messages.findLastIndex((m) => m.role === "assistant" || m.role === "tool") + 1), known = /\bmpo (?:stats|costs?|usage|models|tips|costi|crediti|modelli|consigli)\b/i;
   if (!lastTexts(messages, textOf).some((t) => known.test(t)) && !tail.some((m) => m.role === "user" && textOf(m.content).length < 400 && known.test(textOf(m.content)))) return null;
   const shape = tail.map((m) => { const t = textOf(m.content); return `${m.role} ${t.length} caratteri${[...new Set([...t.matchAll(/<([A-Za-z][\w-]*)\b/g)].map((x) => x[1]))].slice(0, 12).map((n) => ` <${n}>`).join("")}`; });
   return `comando MPO non riconosciuto, struttura del messaggio: ${shape.join(" | ")}`;
@@ -57,20 +58,32 @@ export function costReport(messages, apiIDs, days, completion = null) {
     "Valori calcolati da OpenCode con i prezzi di listino, per tutte le cartelle. Con un abbonamento, come Copilot, indicano il valore e non un addebito: lì contano i crediti (`mpo usage`)."].join("\n\n");
 }
 
-export function usageReport({ providers = [] }, now = Date.now()) {
-  if (!providers.length) return "Nessun provider collegato comunica i propri limiti.";
-  return `**Crediti e limiti**\n\n${providers.map((p) => `- **${p.label}${p.account && !p.label.includes(p.account) ? ` (${p.account})` : ""}**: ${p.meters?.length ? p.meters.map((m) => formatUsage(m, now)).join(" · ") : p.error || p.note || "nessun limite comunicato"}`).join("\n")}`;
+export function usageReport({ providers = [] }, messages, days, completion = null, now = Date.now()) {
+  const limits = limitRows(providers, now), { rows, total } = tokenRows(messages, completion);
+  return [`**Limiti per account**`,
+    limits.length ? table(["Account", "Limite", "Usati / totale", "%", "Si azzera"], limits.map((l) => [l.name, l.label, l.used, l.percent === null ? "n/d" : formatPercent(l.percent), l.reset || "–"])) : "Nessun provider collegato comunica i propri limiti.",
+    `**Token usati, ultimi ${days} giorni: ${formatTokens(total.tokens)}**`,
+    rows.length ? table(["Gruppo", "Usati / totale", "%", "Costo"], rows.map((r) => [r.name, `${formatTokens(r.tokens)} / ${formatTokens(total.tokens)}`, formatPercent(r.percent), usd(r.costUsd)])) : "Nessun token usato in questo periodo.",
+    "I limiti li comunicano i provider. I token sono di tutte le cartelle, comprese quelle usate senza MPO."].join("\n\n");
 }
 
 /** source: { client, usage } of the live OpenCode. Whoever has the API key sees costs and credits, from any computer. */
-export async function answerCommand({ name, days }, { source, stats = readStats, now = Date.now() }) {
+export async function answerCommand({ name, days }, { source, request, textOf, stats = readStats, now = Date.now() }) {
   if (name === "help") return HELP;
   if (name === "stats") return "```text\n" + formatStats(sumStats(stats(), days, now), days).join("\n") + "\n```";
-  const { client, usage } = await source();
-  if (name === "usage") return usageReport(await usage(), now);
+  if (name === "tips") return formatTips(tips(request, textOf, sumStats(stats(), days, now)));
+  const { client, usage, context } = await source();
   const from = now - days * 86_400_000, api = new Set();
   const ids = await allSessionIDs(client, (s) => { if ((s.title || "").startsWith("API · ")) api.add(s.id); return (s.time?.updated ?? s.time?.created ?? now) >= from; });
   const lists = await readMessages(client, ids, true);
-  // Suggestions leave no session behind: their cost is in the API totals.
-  return costReport(lists.filter((m) => (m.time?.created ?? now) >= from), api, days, sumStats(stats(), days, now).models["mpo/autocomplete"]);
+  const recent = lists.filter((m) => (m.time?.created ?? now) >= from);
+  if (name === "models") {
+    const { config, benchmarks, fallbacks } = await context(ids);
+    if (!config) return "Configurazione MPO non trovata: creala con `mpo config --web`.";
+    return formatModelReport(modelReport({ config, benchmarks, models: (await client.model.list()).data, messages: recent, fallbacks: fallbacks.filter((f) => f.at >= from), days }));
+  }
+  // Suggestions leave no session behind: they are in the API totals.
+  const completion = sumStats(stats(), days, now).models["mpo/autocomplete"];
+  if (name === "usage") return usageReport(await usage(), recent, days, completion, now);
+  return costReport(recent, api, days, completion);
 }

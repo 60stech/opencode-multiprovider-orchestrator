@@ -15,15 +15,16 @@ export function suggestCompletion({ providers, count }) {
 /**
  * providers: [{ instanceId, priority?, models }]. Order: the best model of each provider first,
  * so a provider that is down costs one step only, then the best of the others up to `count`.
+ * rank: another way to order the models of a provider, with the same result as rankModels.
  * avoidFirst: provider that must not lead (reviewer different from coder).
  */
-export function suggestCascade({ providers, task, count, weight = 50, avoidFirst = null }) {
+export function suggestCascade({ providers, task, count, weight = 50, avoidFirst = null, rank = rankModels }) {
   const pools = providers.map((p) => {
     const seen = new Set();
     // Agents work through tools: a model known not to support them cannot be used.
     // "~name-latest" is an alias of a model already in the list.
-    const ranked = rankModels(p.models.filter((m) => m.id !== "current-session" && !m.id.startsWith("~") && m.capabilities?.toolCall !== false), task, weight)
-      .map(({ model, score }) => { const key = modelFamily(model.id), variant = seen.has(key); seen.add(key); return { provider: p, model, score, variant }; });
+    const ranked = rank(p.models.filter((m) => m.id !== "current-session" && !m.id.startsWith("~") && m.capabilities?.toolCall !== false), task, weight)
+      .map((r) => { const { model, score } = r, key = modelFamily(model.id), variant = seen.has(key); seen.add(key); return { provider: p, model, score, variant, ranked: r }; });
     return ranked;
   }).filter((r) => r.length);
   const firsts = pools.map((r) => r[0]).sort((a, b) => !!b.provider.priority - !!a.provider.priority || b.score - a.score);
@@ -32,6 +33,7 @@ export function suggestCascade({ providers, task, count, weight = 50, avoidFirst
   const others = pools.flatMap((r) => r.slice(1)).sort((a, b) => a.variant - b.variant || b.score - a.score);
   const chosen = [...firsts, ...others].slice(0, count);
   return {
+    chosen,
     entries: chosen.map((x) => ({ providerInstanceId: x.provider.instanceId, modelId: x.model.id, maxAttempts: 1, cooldownSec: 300 })),
     leftOut: firsts.slice(count).map((x) => x.provider.instanceId),
   };

@@ -9,7 +9,7 @@ const primaries = (config) => TASK_GROUPS.flatMap((g) => g.tasks).filter((t) => 
   .map((task) => ({ task, entry: cascadeFor(config, task)[0] })).filter((x) => x.entry);
 
 /** OpenCode's own model list, in the shape the ranking uses. */
-function fromOpenCode(models, benchmarks) {
+export function fromOpenCode(models, benchmarks) {
   return addQuality(models.map((m) => {
     const price = m.cost?.find((c) => !c.tier);
     return { id: m.id, providerID: m.providerID, usable: m.enabled !== false && m.status !== "deprecated" && m.capabilities?.tools !== false && !m.id.startsWith("~"),

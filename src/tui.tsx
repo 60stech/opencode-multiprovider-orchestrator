@@ -3,6 +3,17 @@ import { Plugin } from "@opencode/plugin/tui";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { formatAdvice } from "./advice.mjs";
 import { buildHistory, formatDuration, totalsByModel } from "./history.mjs";
+import { locateConfig } from "./config-locate.mjs";
+import { benchmarkStore } from "./discovery.mjs";
+import { formatFailures, formatNow, formatPrice, formatScore, formatSeconds, formatWeights, modelReport, pickedNote } from "./model-report.mjs";
+import { loadBenchmarks } from "./pricing.mjs";
+import { limitRows, tokenRows } from "./usage-report.mjs";
+import { readStats, sumStats } from "./gateway-stats.mjs";
+import { sessionTips } from "./gateway-tips.mjs";
+import { compact } from "./gateway-size.mjs";
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { isMpoActive } from "./mpo-command.mjs";
 import { DEFAULT_THRESHOLDS, formatUsage, formatUsageShort, mainMeter, openCodeProvider, usageBar, USAGE_COLORS, usageLevel, UsageRpc } from "./usage.mjs";
 import { formatPercent, formatSplit, formatTokens, allSessionIDs, compareCosts, readMessages, tokensByTask } from "./token-stats.mjs";
@@ -106,20 +117,81 @@ export default Plugin.define({
         </box>
       ));
     };
-    const showTokens = async (sessionID, view, candidates) => {
+    const showModels = async () => {
+      const config = locateConfig({ directory: ctx.location?.directory ?? process.cwd() })?.config;
+      if (!config) throw new Error("configurazione MPO non trovata");
+      const days = 30, from = Date.now() - days * 86_400_000, ids = await allSessionIDs(ctx.client, (s) => (s.time?.updated ?? s.time?.created ?? Date.now()) >= from);
+      const [messages, models, benchmarks, changes] = await Promise.all([readMessages(ctx.client, ids), ctx.client.model.list(), loadBenchmarks({ store: benchmarkStore }), ctx.client.rpc(UsageRpc).fallbacks({ sessionIDs: ids }, here())]);
+      const report = modelReport({ config, benchmarks, models: models.data, messages: messages.filter((m) => (m.time?.created ?? 0) >= from), fallbacks: changes.items.filter((f) => f.at >= from), days });
+      const lines = report.groups.reduce((n, g) => n + 3 + 2 * (g.suggested.length + g.others.length), 0);
+      const details = (r) => r.missing ? `non più disponibile · ora ${formatNow(r)}` : `qualità ${formatScore(r)} · ${formatPrice(r)} · ${r.replies + r.failures ? `errori ${formatFailures(r)} · ${formatSeconds(r)}` : "mai usato"}${r.now ? ` · ora ${formatNow(r)}` : ""}`;
+      ctx.ui.dialog.show(() => (
+        <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+          <text><b>MPO · Fallback suggeriti per gruppo</b></text>
+          <text fg="#94a3b8">Punti su 100 · ora: posizione attuale · esc chiude</text>
+          <scrollbox height={Math.min(lines, Math.max(8, (process.stdout.rows || 40) - 18))}>
+            <For each={report.groups}>{(g) => (
+              <box flexDirection="column">
+                <text wrapMode="none"><span fg="#f0abfc"><b>{g.label}</b></span>{g.same ? <span fg="#22c55e"> ✓ già così</span> : ""}</text>
+                <text wrapMode="none" fg="#94a3b8">{formatWeights(g.share).replace("affidabilità", "affidab.").replace("velocità", "veloc.")}</text>
+                <For each={g.suggested}>{(r, i) => (<box flexDirection="column">
+                  <text wrapMode="none"><b>{i() + 1}. {String(r.score).padStart(3)}</b><span fg="#facc15"> {r.ref}</span></text>
+                  <text wrapMode="none" fg="#94a3b8">       {details(r)}</text>
+                </box>)}</For>
+                <For each={g.others}>{(r) => (<box flexDirection="column">
+                  <text wrapMode="none" fg="#94a3b8">non suggerito: {r.missing ? "" : `${r.score} `}{r.ref}</text>
+                  <text wrapMode="none" fg="#94a3b8">       {details(r)}</text>
+                </box>)}</For>
+                <text> </text>
+              </box>
+            )}</For>
+          </scrollbox>
+          <Show when={pickedNote(report)}><text fg="#94a3b8">{pickedNote(report)}</text></Show>
+          <text fg="#94a3b8">Errori e tempi degli ultimi {days} giorni: non dicono se le risposte erano giuste. Per cambiare: mpo config --web</text>
+        </box>
+      ));
+    };
+    const showTips = async (sessionID) => {
+      const root = data.root(sessionID), ids = [root, ...data.family(root).filter((id) => id !== root)], folder = ctx.location?.directory ?? process.cwd();
+      const files = [["AGENTS.md", join(folder, "AGENTS.md")], ["CLAUDE.md", join(folder, "CLAUDE.md")], ["AGENTS.md globale", join(homedir(), ".config", "opencode", "AGENTS.md")]]
+        .flatMap(([name, path]) => { try { return [{ name, size: statSync(path).size }]; } catch { return []; } });
+      const r = sessionTips(await Promise.all(ids.map((id) => readMessages(ctx.client, [id]))), files), plain = (text) => text.replace(/\*\*|`/g, "");
+      ctx.ui.dialog.show(() => (
+        <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+          <text><b>MPO · Token sprecati in questa sessione</b></text>
+          <text fg="#94a3b8">esc chiude</text>
+          <Show when={r.steps} fallback={<text>Nessuna richiesta in questa sessione: riprova dopo una risposta.</text>}>
+            <text>{r.steps} passaggi{r.sessions > 1 ? ` in ${r.sessions} sessioni, subagenti compresi` : ""}: <b>{compact(r.total)} token</b><span fg="#94a3b8"> in ingresso, {Math.round(r.cached / r.total * 100)}% da cache</span></text>
+            <text fg="#94a3b8">Primo passaggio {compact(r.first)} · ultimo {compact(r.last)}</text>
+            <For each={r.found} fallback={<text fg="#22c55e">Non vedo sprechi evidenti.</text>}>{(f, i) => (<box flexDirection="column"><text> </text><text>{i() + 1}. {plain(f.text)}</text></box>)}</For>
+          </Show>
+        </box>
+      ));
+    };
+    const showTokens = async (sessionID, view, candidates, days = 30) => {
       if (ctx.ui.router.current().sessionID !== sessionID) return;
       const everything = view === "all";
       try {
         if (view === "costs") return await showCosts(candidates ?? []);
-        const ids = everything ? await allSessionIDs(ctx.client) : data.family(data.root(sessionID));
-        const { rows, total } = tokensByTask(await readMessages(ctx.client, ids));
-        const width = Math.max(6, ...rows.map((r) => r.task.length));
+        if (view === "models") return await showModels();
+        if (view === "tips") return await showTips(sessionID);
+        const from = view === "days" ? Date.now() - days * 86_400_000 : 0;
+        const ids = view === "session" ? data.family(data.root(sessionID)) : await allSessionIDs(ctx.client, (s) => (s.time?.updated ?? s.time?.created ?? Date.now()) >= from);
+        const [messages] = await Promise.all([readMessages(ctx.client, ids), refreshUsage().catch(() => {})]);
+        const completion = view === "session" ? null : sumStats(readStats(), everything ? 90 : days).models["mpo/autocomplete"];
+        const { rows, total } = tokenRows(messages.filter((m) => (m.time?.created ?? Date.now()) >= from), completion), limits = limitRows(usage()?.providers);
+        const width = Math.max(6, ...rows.map((r) => r.name.length));
         // Long lists scroll instead of leaving the screen; a model line may wrap.
-        const height = Math.min(rows.length * 4 + 2, Math.max(8, (process.stdout.rows || 40) - 14));
+        const height = Math.min(rows.length * 4 + 2, Math.max(8, (process.stdout.rows || 40) - 17 - 2 * limits.length));
         ctx.ui.dialog.show(() => (
           <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
-            <text><b>MPO · Token per task</b></text>
-            <text fg="#94a3b8">{everything ? `Tutto lo storico: ${ids.length} sessioni` : "Questa sessione e i suoi subagenti"} · esc chiude</text>
+            <text><b>MPO · Limiti e token usati</b></text>
+            <text fg="#94a3b8">{everything ? `Token: tutto lo storico, ${ids.length} sessioni` : view === "days" ? `Token: ultimi ${days} giorni` : "Token: questa sessione e i suoi subagenti"} · esc chiude</text>
+            <text> </text>
+            <For each={limits} fallback={<text fg="#94a3b8">Nessun provider comunica i propri limiti.</text>}>{(l) => (<box flexDirection="column">
+              <text wrapMode="none"><b>{l.name}</b><span fg="#94a3b8"> {l.label}</span></text>
+              <text wrapMode="none"><span fg={USAGE_COLORS[l.meter ? usageLevel(l.meter, usage().thresholds) : "none"]}>  {l.percent === null ? "" : `${usageBar(l.percent)} ${formatPercent(l.percent)} `}</span>{l.used}<span fg="#94a3b8">{l.reset ? ` · ${l.reset}` : ""}</span></text>
+            </box>)}</For>
             <text> </text>
             <Show when={rows.length} fallback={<text>Nessun token usato finora.</text>}>
               <text><b>{"Totale".padEnd(width)}</b> {formatTokens(total.tokens)} token · {cost(total.costUsd)}</text>
@@ -128,12 +200,12 @@ export default Plugin.define({
               <scrollbox height={height}>
                 <For each={rows}>{(r) => (
                   <box flexDirection="column">
-                    <text wrapMode="none"><span fg={r.mpo ? "#f0abfc" : "#94a3b8"}>{r.task.padEnd(width)}</span><span fg="#00d4ff"> {usageBar(r.percent)} {formatPercent(r.percent).padStart(6)}</span> {formatTokens(r.tokens).padStart(7)}<span fg="#94a3b8"> {cost(r.costUsd)}</span></text>
-                    <text wrapMode="none" fg="#94a3b8">  {formatSplit(r)}</text>
+                    <text wrapMode="none"><span fg={r.mpo ? "#f0abfc" : "#94a3b8"}>{r.name.padEnd(width)}</span><span fg="#00d4ff"> {usageBar(r.percent, 5)} {formatPercent(r.percent).padStart(6)}</span> {formatTokens(r.tokens)} / {formatTokens(total.tokens)}</text>
+                    <text wrapMode="none" fg="#94a3b8">  {cost(r.costUsd)} · {formatSplit(r)}</text>
                     <text fg="#facc15">  {r.models.join(", ")}</text>
                   </box>
                 )}</For>
-                <Show when={!everything}><text fg="#94a3b8">Tutto lo storico: /mpo usage all</text></Show>
+                <text fg="#94a3b8">Altri periodi: /mpo usage 7 · session · all</text>
               </scrollbox>
             </Show>
           </box>
@@ -234,7 +306,7 @@ export default Plugin.define({
       await ctx.client.rpc(UsageRpc).advice({ seen: id }, here());
     };
     warnAdvice().catch(() => {});
-    const offs = [...["credential.updated", "credential.switched", "integration.updated"].map((type) => ctx.data.on(type, accountsChanged)), ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
+    const offs = [...["credential.updated", "credential.switched", "integration.updated"].map((type) => ctx.data.on(type, accountsChanged)), ctx.client.rpc(UsageRpc).events.on("advice", () => { warnAdvice().catch(() => {}); }), ctx.client.rpc(UsageRpc).events.on("fallback", (event) => onFallback(event.data)), ctx.client.rpc(UsageRpc).events.on("showUsage", (event) => showTokens(event.data.sessionID, event.data.view, event.data.candidates, event.data.days)), ctx.data.on("session.created", () => { notify().catch(() => {}); warnAdvice().catch(() => {}); }), ctx.data.on("session.step.failed", () => { refreshUsage(true).catch(() => {}); })];
     notify().catch(() => {});
     return () => { clearInterval(timer); clearInterval(usageTimer); clearTimeout(accountsTimer); for (const off of [...offs, ...cleanups]) try { off?.(); } catch {} };
   },

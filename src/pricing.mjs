@@ -154,7 +154,7 @@ function qualityScore(model, task) {
 }
 const PRESET_WEIGHT = { risparmio: 25, locale: 25, bilanciato: 50, qualita: 75 };
 /** weight 0-100: 0 looks at price only, 100 at quality only, 50 is the balance suited to the task. */
-function qualityShare(task, weight) {
+export function qualityShare(task, weight) {
   // Half and half in the middle; plans and reviews lean a little towards quality, documentation towards price.
   const base = 0.5 + ((TASK_PROFILES[task] || TASK_PROFILES.implementation).quality - 0.7) * 0.3;
   return weight <= 50 ? base * weight / 50 : base + (1 - base) * (weight - 50) / 50;
@@ -166,7 +166,7 @@ export function rankModels(models, task = "implementation", weight = 50) {
     const cost = estimateTaskCostUsd(model, task), quality = qualityScore(model, task);
     const costScore = cost == null ? 35 : Math.max(0, 100 - Math.log10(cost * 1000 + 1) * 35);
     // The last term only settles ties, e.g. between free models when price alone counts.
-    return { model, quality, cost, score: quality * share + costScore * (1 - share) + (quality + costScore) * 1e-4 };
+    return { model, quality, cost, costScore, score: quality * share + costScore * (1 - share) + (quality + costScore) * 1e-4 };
   }).sort((a, b) => b.score - a.score);
 }
 export function recommendModel(models, task, weight) { return rankModels(models, task, weight)[0]?.model ?? null; }

@@ -123,11 +123,11 @@ export default Plugin.define({
     await ctx.command.transform((editor) => {
       editor.add({
         name: "mpo",
-        description: "MPO in questa sessione: /mpo on lo attiva, /mpo off lo spegne, /mpo usage mostra i token per task (/mpo usage all: tutto lo storico), /mpo costs confronta i prezzi dei modelli, /mpo mostra lo stato",
+        description: "MPO in questa sessione: /mpo on lo attiva, /mpo off lo spegne, /mpo usage mostra limiti degli account e token per gruppo (/mpo usage session: questa sessione, /mpo usage all: tutto lo storico), /mpo costs confronta i prezzi dei modelli, /mpo models suggerisce i fallback di ogni gruppo, /mpo tips indica i token sprecati in questa sessione, /mpo mostra lo stato",
         async execute(input) {
           await ctx.storage.set("lastCommandAt", new Date().toISOString());
           if (!routing) throw new Error("MultiProvider Orchestrator non è configurato. Da terminale: npx @60stech/opencode-multiprovider-orchestrator config  (oppure `mpo config`), poi `opencode reload`.");
-          await runMpoCommand(ctx, input, routing.model, { showUsage: rpc && ((sessionID, view) => rpc.events.emit("showUsage", { sessionID, view, candidates: routing.candidates })) });
+          await runMpoCommand(ctx, input, routing.model, { showUsage: rpc && ((sessionID, view, days) => rpc.events.emit("showUsage", { sessionID, view, days, candidates: routing.candidates })) });
         },
       });
     });

@@ -44,7 +44,9 @@ test("formats and paging", async () => {
 test("/mpo usage asks the interface to show the panel, in subagent sessions too, and changes nothing", async () => {
   const shown = [], ctx = { session: { get: async () => ({ agent: "coder", parentID: "root" }) } };
   await runMpoCommand(ctx, { sessionID: "s", prompt: { text: " Usage " } }, null, { showUsage: async (...a) => shown.push(a) });
+  await runMpoCommand(ctx, { sessionID: "s", prompt: { text: "usage 7" } }, null, { showUsage: async (...a) => shown.push(a) });
+  await runMpoCommand(ctx, { sessionID: "s", prompt: { text: "usage session" } }, null, { showUsage: async (...a) => shown.push(a) });
   await runMpoCommand(ctx, { sessionID: "s", prompt: { text: "usage  ALL" } }, null, { showUsage: async (...a) => shown.push(a) });
   await runMpoCommand(ctx, { sessionID: "s", prompt: { text: "costs" } }, null, { showUsage: async (...a) => shown.push(a) });
-  assert.deepEqual(shown, [["s", "session"], ["s", "all"], ["s", "costs"]]);
+  assert.deepEqual(shown, [["s", "days", 30], ["s", "days", 7], ["s", "session", 30], ["s", "all", 30], ["s", "costs", 30]]);
 });
