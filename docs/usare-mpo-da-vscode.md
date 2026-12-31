@@ -81,13 +81,30 @@ Scrivi nella chat solo il comando, senza altro testo e senza `/`:
 | Comando | Mostra |
 |---|---|
 | `mpo costs` | costi per gruppo e per modello |
-| `mpo usage` | crediti rimasti per account |
+| `mpo usage` | per ogni account usati / totale e percentuale; per ogni gruppo i token sul totale |
 | `mpo models` | fallback suggeriti per gruppo, con punteggi e pesi |
 | `mpo tips` | sprechi di token e strumenti in quella chat, e come ridurli |
 | `mpo stats` | token inviati, composizione, strumenti mai usati |
 | `mpo help` | elenco dei comandi |
 
 Risponde MPO, senza chiamare modelli. Con un numero cambi i giorni: `mpo costs 7`. Funziona da ogni PC collegato: chi ha la chiave API vede anche costi e crediti di tutti i lavori fatti con MPO. I costi sono a prezzo di listino: con un abbonamento indicano il valore, non un addebito.
+
+### Limiti e token usati: `mpo usage`
+
+È uguale a `/mpo usage` in OpenCode. Esempio, ridotto:
+
+| Account | Limite | Usati / totale | % | Si azzera |
+|---|---:|---:|---:|---:|
+| GitHub Copilot | Chat | 18 / 200 crediti | 9,0% | tra 12h |
+| OpenRouter | Modelli gratuiti, oggi | 4 / 1000 richieste | 0,4% | tra 12h |
+
+| Gruppo | Usati / totale | % | Costo |
+|---|---:|---:|---:|
+| Coordinamento | 1,35M / 2,83M | 47,7% | 0,0114 $ |
+| Analisi | 1,27M / 2,83M | 44,9% | 0,0770 $ |
+| Sviluppo | 198,4K / 2,83M | 7,0% | 0,0047 $ |
+
+La prima tabella dice quanto manca al limite del provider. La seconda dice chi consuma: conviene ottimizzare il gruppo con la percentuale più alta. `n/d` indica che il provider non comunica un limite.
 
 ### Quali fallback conviene usare: `mpo models`
 

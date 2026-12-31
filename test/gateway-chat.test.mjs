@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answerCommand, chatCommand, costReport, missedCommand } from "../src/gateway-chat.mjs";
+import { answerCommand, chatCommand, costReport, missedCommand, usageReport } from "../src/gateway-chat.mjs";
 
 const textOf = (c) => typeof c === "string" ? c : c.map((p) => p.text).join(""), ask = (t) => chatCommand([{ role: "user", content: t }], textOf);
 test("commands are recognised only as the whole message", () => {
@@ -25,4 +25,13 @@ test("costs by group and model", async () => {
   assert.match(out, /0,7500 \$\*\* \(di cui 0,2500 \$/); assert.match(out, /\| Sviluppo \| 1 \|/); assert.match(out, /\| p\/m1 \| 1 \|/); assert.doesNotMatch(out, /m3/);
   const never = async () => { throw new Error("stats need no OpenCode"); };
   assert.match(await answerCommand({ name: "stats", days: 30 }, { source: never, stats: () => ({ days: {} }) }), /Nessuna richiesta/); assert.match(costReport([], new Set(), 30), /Nessuna risposta/);
+});
+
+test("usage: used, total and percentage for each limit and each group", () => {
+  const meter = (used, limit, extra) => ({ label: "Chat", used, limit, unit: "crediti", percent: limit ? used / limit * 100 : null, ...extra });
+  const providers = [{ label: "Copilot", account: "Work", meters: [meter(18, 200, { resetsAt: 7200e3 })] }, { label: "OpenRouter", meters: [{ ...meter(0.5, null), unit: "usd", note: "nessun limite" }] }, { label: "Other", meters: [], note: "limite non comunicato" }];
+  const msg = (agent, input) => ({ type: "assistant", agent, cost: 0.5, tokens: { input, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } });
+  const text = usageReport({ providers }, [msg("coder", 600), msg("build", 200)], 30, { requests: 3, input: 150, cached: 50, output: 50, cost: 0.1 }, 0);
+  assert.match(text, /\| Copilot \(Work\) \| Chat \| 18 \/ 200 crediti \| 9,0% \| tra 2h \|/); assert.match(text, /\| 0,50 \$ \(nessun limite\) \| n\/d \|/); assert.match(text, /\| Other \|  \| limite non comunicato \| n\/d \|/);
+  assert.match(text, /\| Sviluppo \| 600 \/ 1,0K \| 60,0% \|/); assert.match(text, /\| build \| 200 \/ 1,0K \| 20,0% \|/); assert.match(text, /\| Autocompletamento \| 200 \/ 1,0K \| 20,0% \|/);
 });

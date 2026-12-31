@@ -4,9 +4,9 @@ export const MPO_AGENT = "orchestrator";
 export const isMpoActive = (session) => session?.agent === MPO_AGENT;
 const key = (sessionID) => `restore/${sessionID}`;
 const reference = (m) => m && { providerID: m.providerID, id: m.id, ...(m.variant ? { variant: m.variant } : {}) };
-const USAGE = "/mpo on per attivarlo, /mpo off per spegnerlo, /mpo usage per i token usati da ogni task, /mpo usage all per tutto lo storico, /mpo costs per confrontare i prezzi dei modelli, /mpo models per i fallback suggeriti, /mpo tips per i token sprecati in questa sessione";
+const USAGE = "/mpo on per attivarlo, /mpo off per spegnerlo, /mpo usage per limiti e token usati (30 giorni; /mpo usage 7 per 7 giorni, /mpo usage session per questa sessione, /mpo usage all per tutto lo storico), /mpo costs per confrontare i prezzi dei modelli, /mpo models per i fallback suggeriti, /mpo tips per i token sprecati in questa sessione";
 
-const VIEWS = { usage: "session", "usage all": "all", costs: "costs", models: "models", tips: "tips" };
+const VIEWS = { usage: "days", "usage session": "session", "usage all": "all", costs: "costs", models: "models", tips: "tips" };
 
 async function turnOn(ctx, sessionID, info, model) {
   if (!isMpoActive(info)) await ctx.storage.set(key(sessionID), { agent: info.agent ?? null, model: reference(info.model) ?? null });
@@ -27,10 +27,10 @@ async function turnOff(ctx, sessionID, info) {
 
 export async function runMpoCommand(ctx, input, model, { showUsage } = {}) {
   const { sessionID } = input, action = (input.prompt?.text || "").trim().toLowerCase().replace(/\s+/g, " ");
-  const view = VIEWS[action];
+  const days = /^usage (\d{1,2})$/.exec(action)?.[1], view = days ? "days" : VIEWS[action];
   if (view) {
     if (!showUsage) throw new Error("Pannello MPO non disponibile: esegui `opencode reload` e riprova.");
-    return showUsage(sessionID, view);
+    return showUsage(sessionID, view, Math.min(90, Math.max(1, Number(days || 30))));
   }
   const info = await ctx.session.get({ sessionID });
   if (info.parentID) throw new Error("MPO si attiva dalla sessione principale, non da quella di un subagente.");

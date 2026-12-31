@@ -97,7 +97,7 @@ Il wizard fa tutto lui, domande minime:
 5. cascate per task precompilate, anteprima + diff, conferma;
 6. scrive config + agent-pack con **backup automatico** (rollback: `mpo rollback`), niente edit manuale JSON.
 
-**Attivare MPO:** ogni sessione parte con MPO spento. `/mpo on` lo attiva: da quel momento ogni messaggio passa dall'orchestrazione configurata. `/mpo off` lo spegne e ripristina agente e modello di prima; `/mpo usage` mostra i token usati da ogni task con la percentuale sul totale, `/mpo usage all` fa lo stesso su tutto lo storico; `/mpo costs` confronta la spesa di ogni task con i prezzi dei modelli configurati; `/mpo` mostra lo stato. Sotto il prompt vedi gli agenti in esecuzione con modello e durata; nella barra laterale la cronologia della sessione, con il totale per modello.
+**Attivare MPO:** ogni sessione parte con MPO spento. `/mpo on` lo attiva: da quel momento ogni messaggio passa dall'orchestrazione configurata. `/mpo off` lo spegne e ripristina agente e modello di prima; `/mpo usage` mostra i limiti di ogni account (usati / totale e percentuale) e i token usati da ogni gruppo sul totale, negli ultimi 30 giorni (`/mpo usage 7`: 7 giorni; `/mpo usage session`: questa sessione; `/mpo usage all`: tutto lo storico); `/mpo costs` confronta la spesa di ogni task con i prezzi dei modelli configurati; `/mpo` mostra lo stato. Sotto il prompt vedi gli agenti in esecuzione con modello e durata; nella barra laterale la cronologia della sessione, con il totale per modello.
 
 **Sprechi di token:** `/mpo tips` in OpenCode controlla la sessione aperta e i suoi subagenti. `mpo tips`, scritto nella chat di un client API, analizza quella chat e indica istruzioni troppo lunghe, strumenti mai usati e letture ripetute.
 
