@@ -220,7 +220,7 @@ pages.append(p)
 #12 daily use
 p=Page("Uso quotidiano in OpenCode")
 p.p("Ogni sessione parte con MPO spento: lo attivi quando serve.")
-p.code(["/mpo on         # attiva l'orchestrazione","/mpo off        # torna ad agente e modello di prima","/mpo            # mostra lo stato","/mpo usage      # token per task, questa sessione","/mpo usage all  # token per task, tutto lo storico","/mpo costs      # spesa a confronto con altri modelli"])
+p.code(["/mpo on         # attiva l'orchestrazione","/mpo off        # torna ad agente e modello di prima","/mpo            # mostra lo stato","/mpo usage      # token per task, questa sessione","/mpo usage all  # token per task, tutto lo storico","/mpo costs      # spesa a confronto con altri modelli","/mpo models     # fallback suggeriti per gruppo","/mpo tips       # token sprecati in questa sessione"])
 p.h("Che cosa vedi mentre lavora")
 p.bullets(["Sotto il prompt: agenti in esecuzione, modello e durata.","Barra laterale: cronologia, tempi per modello e cambi di modello con il motivo."])
 p.p("Crediti: una riga per account, se il provider li comunica.")
@@ -298,14 +298,14 @@ p.h("Prova")
 p.code(["Spiegami questa cartella       → mpo/research","Crea ciao.txt con scritto ciao → mpo/coding","Controlla il file ciao.txt     → mpo/review"])
 p.p("La scelta compare nel terminale dell'API.")
 p.h("Costi e crediti dalla chat")
-p.code(["mpo costs   # costi per gruppo e modello","mpo usage   # crediti rimasti per account","mpo stats   # token inviati e strumenti mai usati"])
+p.code(["mpo costs   # costi per gruppo e modello","mpo usage   # crediti rimasti per account","mpo models  # fallback suggeriti per gruppo","mpo tips    # sprechi di token in questa chat","mpo stats   # token inviati e strumenti mai usati"])
 p.p("Scrivi solo il comando: risponde MPO, senza chiamare modelli, anche da un altro PC. mpo costs 7 mostra gli ultimi 7 giorni.")
 p.h("Se qualcosa non va")
 p.bullets([
 "Percorso non disponibile: in Cline l'indirizzo finisce con /v1, in Copilot con /v1/chat/completions.",
 "Un altro PC non si collega: usa --host e apri la porta 4318 nel firewall, solo per la rete privata.",
 "File non trovati: apri la cartella del progetto in VS Code.",
-"Troppi token: togli gli strumenti che non usi."])
+"Troppi token: scrivi mpo tips nella chat."])
 pages.append(p)
 #19 autocomplete setup
 p=Page("Suggerimenti mentre scrivi: configurazione")
@@ -338,14 +338,26 @@ p.bullets([
 "Modello troppo lento: metti per primo uno più veloce."])
 p.callout("Attenzione ai costi", "Ogni pausa mentre scrivi è una richiesta. Con claude-haiku-5.5 calcola 10-20 centesimi di dollaro ogni 1.000. mpo costs li mostra a parte.")
 pages.append(p)
-#21 example
+#21 suggestions
+p=Page("Suggerimenti: modelli e token")
+p.h("mpo models: quali fallback usare")
+p.p("In OpenCode scrivi /mpo models. Per ogni gruppo vedi la catena consigliata, con i tuoi errori e tempi:")
+p.code(["Analisi        punti  errori  tempo  ora","1. muse-ember     79    2/23  1,6 s   2°","2. copilot auto   63    0/41  2,3 s   1°","-  glm-5.3:free   56     7/9 10,2 s   3°"])
+p.bullets(["Qui glm fallisce 7 volte su 9: conviene toglierlo.","Prima il migliore di ogni provider, poi gli altri.","Copilot auto non ha prezzo: qualità stimata, successi e tempi."])
+p.h("mpo tips: token sprecati")
+p.p("Scrivilo nella chat di VS Code da controllare. In OpenCode, /mpo tips controlla la sessione aperta:")
+p.code(["Questa chat invia circa 50k token a richiesta","1. Istruzioni lunghe: 36k","   file: AGENTS.md (34k)","2. 41 strumenti attivi: 13k"])
+p.bullets(["Accorcia il file indicato.","Disattiva gli strumenti inutili dall'icona nella chat.","Riscrivi mpo tips in una chat nuova e confronta."])
+p.muted("Esempi abbreviati. I comandi consigliano soltanto: non cambiano nulla e non giudicano se le risposte erano giuste.")
+pages.append(p)
+#22 example
 p=Page("Esempio completo")
 p.h("Scenario")
 p.p("Hai Copilot Pro e Ollama Pro. Vuoi implementare una feature senza fermarti se Copilot raggiunge un limite.")
 p.bullets(["Installi plugin da OpenCode e verifichi con plugin list.","Esegui config e scegli Web.","Seleziona Github Copilot e Ollama piano mensile.","Per Ollama scegli signin locale consigliato.","Premi Test / aggiorna modelli su ogni provider.","Chiedi 3 modelli per gruppo, cursore verso Prezzo.","Controlla Sviluppo: per esempio Copilot → Ollama.","Revisione: provider diverso da Sviluppo.","Salva: la versione precedente va nel backup.","Scrivi /mpo on nella sessione."])
 p.callout("Risultato atteso", "Se Copilot risponde 429 o ha finito i crediti, l'agente continua con Ollama. Vedi un avviso e la voce Cambi di modello nella barra laterale.")
 pages.append(p)
-#22 limits checklist
+#23 limits checklist
 p=Page("Limiti onesti e checklist")
 p.h("Che cosa sapere")
 p.bullets([

@@ -11,7 +11,7 @@ const TTL_MS = 5 * 60_000, FORCED_TTL_MS = 30_000;
 export const UsageRpc = {
   id: "60stech.mpo",
   methods: { usage: { input: {}, output: { type: "object" } }, fallbacks: { input: {}, output: { type: "object" } }, advice: { input: {}, output: { type: "object" } }, ...GATEWAY_METHODS },
-  events: { fallback: { schema: { type: "object" } }, advice: { schema: { type: "object" } }, showUsage: { schema: { type: "object", properties: { sessionID: { type: "string" }, view: { type: "string", enum: ["session", "all", "costs"] }, candidates: { type: "array" } }, required: ["sessionID"] } } },
+  events: { fallback: { schema: { type: "object" } }, advice: { schema: { type: "object" } }, showUsage: { schema: { type: "object", properties: { sessionID: { type: "string" }, view: { type: "string", enum: ["session", "all", "costs", "models", "tips"] }, candidates: { type: "array" } }, required: ["sessionID"] } } },
 };
 
 const num = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;

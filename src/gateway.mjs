@@ -15,6 +15,9 @@ import { answerCommand, chatCommand, missedCommand } from "./gateway-chat.mjs";
 import { cleanCompletion, COMPLETION_MODEL, completionMessages, parseCompletion } from "./gateway-complete.mjs";
 import { describe, heaviest, measure } from "./gateway-size.mjs";
 import { routeMessages } from "./gateway-route.mjs";
+import { locateConfig } from "./config-locate.mjs";
+import { benchmarkStore } from "./discovery.mjs";
+import { loadBenchmarks } from "./pricing.mjs";
 import { recordStats } from "./gateway-stats.mjs";
 import { createSupervisor } from "./gateway-supervisor.mjs";
 import { opencodeExec } from "./opencode-command.mjs";
@@ -28,6 +31,7 @@ export const MODELS = {
   "mpo/review": { agent: "reviewer", about: "modelli del gruppo Revisione" },
   [COMPLETION_MODEL]: { agent: "completer", completion: true, about: "suggerimenti mentre scrivi (Continue e simili)" },
 };
+const HEAVY_TOKENS = 50_000, HINT_EVERY_MS = 10 * 60_000;
 const COMPLETION_TIMEOUT_MS = 5000, COMPLETION_REST_MS = 30_000, MAX_COMPLETIONS = 4;
 const MAX_BODY = 16 * 1024 * 1024, PING_MS = 15_000, MAX_CONVERSATIONS = 200;
 
@@ -217,7 +221,7 @@ function readBody(req) {
 
 export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcurrent = 8, record = () => {} }) {
   const expected = Buffer.from(keyHash, "hex");
-  let active = 0, lastTools = "";
+  let active = 0, lastTools = "", hinted = 0;
   const json = (res, status, value) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(value)); };
   const errorBody = (e) => ({ error: { message: e instanceof ApiError ? e.message : "Errore interno del gateway MPO", type: e.type || "mpo_error", code: e.code || "internal_error", param: null } });
 
@@ -264,7 +268,7 @@ export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcur
     const message = { role: "assistant", content: null }, called = [];
     let ping, open = false;
     const ownAnswer = async (_request, { emit }) => {
-      emit({ text: await answerCommand(command, { source: engine.source }) });
+      emit({ text: await answerCommand(command, { source: engine.source, request, textOf }) });
       return { finish: "stop", usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } };
     };
     // Headers wait for the first output, so that a failure can still have its own HTTP status.
@@ -296,6 +300,7 @@ export function createGatewayServer({ engine, keyHash, log = () => {}, maxConcur
       if (!request.spec.remote) {
         const size = measure(request.messages, request.tools, textOf), names = size.heavy.map((t) => t.name).sort().join();
         log(`   ingresso ${describe(size, usage.prompt_tokens)}`);
+        if (usage.prompt_tokens > HEAVY_TOKENS && Date.now() - hinted > HINT_EVERY_MS) { hinted = Date.now(); log("   richiesta pesante: scrivi `mpo tips` in quella chat per sapere cosa ridurre"); }
         if (names && names !== lastTools) log(`   ${heaviest(size, usage.prompt_tokens)}`);
         lastTools = names || lastTools;
         try { record({ target: request.target, size, usage, called }); } catch (e) { log(`   statistica non salvata: ${e.message}`); }
@@ -365,7 +370,9 @@ async function connectEngine({ OpenCode, headers, endpoint, rpcDefinition, direc
   // Asked at every key: the answer is kept for a few seconds, so a saved configuration still counts soon.
   let known = null;
   const hasAgent = async (name) => { if (!known || Date.now() - known.at > 10_000) known = { at: Date.now(), ids: (await client.agent.list({ location })).data.map((a) => a.id) }; return known.ids.includes(name); };
-  return { hasAgent, ...createEngine({ client, rpc, directory, autoApprove, conversations }), source: { client, usage: () => api.usage({}, { location }) } };
+  return { hasAgent, ...createEngine({ client, rpc, directory, autoApprove, conversations }), source: { client, usage: () => api.usage({}, { location }),
+    // Read when asked: a configuration saved in the meantime counts.
+    context: async (sessionIDs) => ({ config: locateConfig({ directory })?.config ?? null, benchmarks: await loadBenchmarks({ store: benchmarkStore }), fallbacks: (await api.fallbacks({ sessionIDs }, { location })).items }) } };
 }
 
 async function startOpenCode() {

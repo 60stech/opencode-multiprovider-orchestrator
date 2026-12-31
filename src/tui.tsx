@@ -3,6 +3,15 @@ import { Plugin } from "@opencode/plugin/tui";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { formatAdvice } from "./advice.mjs";
 import { buildHistory, formatDuration, totalsByModel } from "./history.mjs";
+import { locateConfig } from "./config-locate.mjs";
+import { benchmarkStore } from "./discovery.mjs";
+import { formatFailures, formatNow, formatPrice, formatScore, formatSeconds, formatWeights, modelReport, pickedNote } from "./model-report.mjs";
+import { loadBenchmarks } from "./pricing.mjs";
+import { sessionTips } from "./gateway-tips.mjs";
+import { compact } from "./gateway-size.mjs";
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { isMpoActive } from "./mpo-command.mjs";
 import { DEFAULT_THRESHOLDS, formatUsage, formatUsageShort, mainMeter, openCodeProvider, usageBar, USAGE_COLORS, usageLevel, UsageRpc } from "./usage.mjs";
 import { formatPercent, formatSplit, formatTokens, allSessionIDs, compareCosts, readMessages, tokensByTask } from "./token-stats.mjs";
@@ -106,11 +115,64 @@ export default Plugin.define({
         </box>
       ));
     };
+    const showModels = async () => {
+      const config = locateConfig({ directory: ctx.location?.directory ?? process.cwd() })?.config;
+      if (!config) throw new Error("configurazione MPO non trovata");
+      const days = 30, from = Date.now() - days * 86_400_000, ids = await allSessionIDs(ctx.client, (s) => (s.time?.updated ?? s.time?.created ?? Date.now()) >= from);
+      const [messages, models, benchmarks, changes] = await Promise.all([readMessages(ctx.client, ids), ctx.client.model.list(), loadBenchmarks({ store: benchmarkStore }), ctx.client.rpc(UsageRpc).fallbacks({ sessionIDs: ids }, here())]);
+      const report = modelReport({ config, benchmarks, models: models.data, messages: messages.filter((m) => (m.time?.created ?? 0) >= from), fallbacks: changes.items.filter((f) => f.at >= from), days });
+      const lines = report.groups.reduce((n, g) => n + 3 + 2 * (g.suggested.length + g.others.length), 0);
+      const details = (r) => r.missing ? `non più disponibile · ora ${formatNow(r)}` : `qualità ${formatScore(r)} · ${formatPrice(r)} · ${r.replies + r.failures ? `errori ${formatFailures(r)} · ${formatSeconds(r)}` : "mai usato"}${r.now ? ` · ora ${formatNow(r)}` : ""}`;
+      ctx.ui.dialog.show(() => (
+        <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+          <text><b>MPO · Fallback suggeriti per gruppo</b></text>
+          <text fg="#94a3b8">Punti su 100 · ora: posizione attuale · esc chiude</text>
+          <scrollbox height={Math.min(lines, Math.max(8, (process.stdout.rows || 40) - 18))}>
+            <For each={report.groups}>{(g) => (
+              <box flexDirection="column">
+                <text wrapMode="none"><span fg="#f0abfc"><b>{g.label}</b></span>{g.same ? <span fg="#22c55e"> ✓ già così</span> : ""}</text>
+                <text wrapMode="none" fg="#94a3b8">{formatWeights(g.share).replace("affidabilità", "affidab.").replace("velocità", "veloc.")}</text>
+                <For each={g.suggested}>{(r, i) => (<box flexDirection="column">
+                  <text wrapMode="none"><b>{i() + 1}. {String(r.score).padStart(3)}</b><span fg="#facc15"> {r.ref}</span></text>
+                  <text wrapMode="none" fg="#94a3b8">       {details(r)}</text>
+                </box>)}</For>
+                <For each={g.others}>{(r) => (<box flexDirection="column">
+                  <text wrapMode="none" fg="#94a3b8">non suggerito: {r.missing ? "" : `${r.score} `}{r.ref}</text>
+                  <text wrapMode="none" fg="#94a3b8">       {details(r)}</text>
+                </box>)}</For>
+                <text> </text>
+              </box>
+            )}</For>
+          </scrollbox>
+          <Show when={pickedNote(report)}><text fg="#94a3b8">{pickedNote(report)}</text></Show>
+          <text fg="#94a3b8">Errori e tempi degli ultimi {days} giorni: non dicono se le risposte erano giuste. Per cambiare: mpo config --web</text>
+        </box>
+      ));
+    };
+    const showTips = async (sessionID) => {
+      const root = data.root(sessionID), ids = [root, ...data.family(root).filter((id) => id !== root)], folder = ctx.location?.directory ?? process.cwd();
+      const files = [["AGENTS.md", join(folder, "AGENTS.md")], ["CLAUDE.md", join(folder, "CLAUDE.md")], ["AGENTS.md globale", join(homedir(), ".config", "opencode", "AGENTS.md")]]
+        .flatMap(([name, path]) => { try { return [{ name, size: statSync(path).size }]; } catch { return []; } });
+      const r = sessionTips(await Promise.all(ids.map((id) => readMessages(ctx.client, [id]))), files), plain = (text) => text.replace(/\*\*|`/g, "");
+      ctx.ui.dialog.show(() => (
+        <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
+          <text><b>MPO · Token sprecati in questa sessione</b></text>
+          <text fg="#94a3b8">esc chiude</text>
+          <Show when={r.steps} fallback={<text>Nessuna richiesta in questa sessione: riprova dopo una risposta.</text>}>
+            <text>{r.steps} passaggi{r.sessions > 1 ? ` in ${r.sessions} sessioni, subagenti compresi` : ""}: <b>{compact(r.total)} token</b><span fg="#94a3b8"> in ingresso, {Math.round(r.cached / r.total * 100)}% da cache</span></text>
+            <text fg="#94a3b8">Primo passaggio {compact(r.first)} · ultimo {compact(r.last)}</text>
+            <For each={r.found} fallback={<text fg="#22c55e">Non vedo sprechi evidenti.</text>}>{(f, i) => (<box flexDirection="column"><text> </text><text>{i() + 1}. {plain(f.text)}</text></box>)}</For>
+          </Show>
+        </box>
+      ));
+    };
     const showTokens = async (sessionID, view, candidates) => {
       if (ctx.ui.router.current().sessionID !== sessionID) return;
       const everything = view === "all";
       try {
         if (view === "costs") return await showCosts(candidates ?? []);
+        if (view === "models") return await showModels();
+        if (view === "tips") return await showTips(sessionID);
         const ids = everything ? await allSessionIDs(ctx.client) : data.family(data.root(sessionID));
         const { rows, total } = tokensByTask(await readMessages(ctx.client, ids));
         const width = Math.max(6, ...rows.map((r) => r.task.length));
